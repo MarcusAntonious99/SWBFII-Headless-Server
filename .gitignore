@@ -1,0 +1,9 @@
+# Never commit game files (requirement PLT-4)
+/game/
+/data/
+GameData/
+*.lvl
+*.exe
+*.dll
+*.db
+/bin/

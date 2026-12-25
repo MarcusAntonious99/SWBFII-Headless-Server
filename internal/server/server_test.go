@@ -1,0 +1,267 @@
+package server
+
+import (
+	"errors"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	"swbf2server/internal/rotation"
+	"swbf2server/internal/sim"
+	"swbf2server/internal/store"
+)
+
+type rig struct {
+	*Server
+	t     *testing.T
+	st    *store.Store
+	games chan *sim.Game
+	g     *sim.Game
+}
+
+func newRig(t *testing.T, change func(*Config)) *rig {
+	st, err := store.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &rig{t: t, st: st, games: make(chan *sim.Game, 20)}
+	cfg := Config{Store: st, Poll: time.Hour, RestartDelay: time.Millisecond,
+		Launcher: SimLauncher{Options: sim.Options{LoadTime: 50 * time.Millisecond}, OnLaunch: func(g *sim.Game) { r.games <- g }}}
+	if change != nil {
+		change(&cfg)
+	}
+	if r.Server, err = New(cfg); err != nil {
+		t.Fatal(err)
+	}
+	r.ok(r.Rotate(func(s *rotation.State) error {
+		s.Replace([]string{"tat2g_con", "geo1c_con", "hot1g_con"}, true)
+		return nil
+	}))
+	r.ok(r.Start())
+	r.g = <-r.games
+	r.waitState(Running)
+	t.Cleanup(func() { r.Stop(); st.Close() })
+	return r
+}
+
+func (r *rig) ok(err error) {
+	r.t.Helper()
+	if err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+func (r *rig) until(what string, f func() bool) {
+	r.t.Helper()
+	for range 300 {
+		r.tick()
+		if f() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	r.t.Fatalf("timed out waiting: %s; info %+v", what, r.Info())
+}
+
+func (r *rig) waitState(s State) {
+	r.t.Helper()
+	r.until(string(s), func() bool { return r.Info().State == s })
+}
+
+func (r *rig) waitMap(m string) {
+	r.t.Helper()
+	r.until("map "+m, func() bool { return r.Info().CurrentMap == m })
+	if got := r.g.CurrentMap(); got != m {
+		r.t.Fatalf("game plays %s, want %s", got, m)
+	}
+}
+
+// Acceptance test 2: add, move and remove maps mid-match without anybody
+// being disconnected, and the next maps follow the new order.
+func TestRotationEditsMidMatch(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, nil)
+	r.g.Join("Mark", sim.Hash("m"), "Rep")
+	r.waitMap("tat2g_con")
+	r.ok(r.AddMap("kas2c_con", -1))
+	e := r.Rotation().Entries
+	r.ok(r.Rotate(func(s *rotation.State) error { return s.Move(e[3].ID, 1) }))
+	r.ok(r.Rotate(func(s *rotation.State) error { return s.Remove(e[1].ID) }))
+	r.ok(r.Rotate(func(s *rotation.State) error { return s.Remove(e[0].ID) })) // the one being played
+	if r.g.CurrentMap() != "tat2g_con" {
+		t.Fatal("edit disturbed the match")
+	}
+	for _, m := range []string{"kas2c_con", "hot1g_con", "kas2c_con"} {
+		r.g.EndMatch() // the match ends by itself
+		r.waitMap(m)
+	}
+	r.ok(r.SetNextMap("dag1g_con"))
+	r.ok(r.EndMatch())
+	r.waitMap("dag1g_con")
+	r.ok(r.EndMatch())
+	r.waitMap("hot1g_con")
+	if p := r.Players(); len(p) != 1 {
+		t.Fatalf("players lost: %v", p)
+	}
+	if err := r.AddMap("nope1g_con", -1); !errors.Is(err, ErrUnknownMap) {
+		t.Fatal(err)
+	}
+}
+
+func TestLoopOffRepeatsLastMap(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, nil)
+	r.ok(r.Rotate(func(s *rotation.State) error { s.Loop = false; return nil }))
+	for _, m := range []string{"tat2g_con", "geo1c_con", "hot1g_con", "hot1g_con"} {
+		r.waitMap(m)
+		r.ok(r.EndMatch())
+		time.Sleep(60 * time.Millisecond)
+	}
+	r.waitMap("hot1g_con")
+}
+
+// Acceptance test 4: a blocked player can't return under a new name, and can
+// once unblocked.
+func TestBlockAndTimeout(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, nil)
+	h := sim.Hash("cheater")
+	slot := r.g.Join("Cheater", h, "Rep")
+	if _, err := r.BlockPlayer(slot, "SomeoneElse", "mark", "", 0); !errors.Is(err, ErrGone) {
+		t.Fatal(err)
+	}
+	_, err := r.BlockPlayer(slot, "Cheater", "mark", "cheating", 0)
+	r.ok(err)
+	r.until("booted", func() bool { return len(r.g.Players()) == 0 })
+	r.g.Join("NewName", h, "CIS")
+	r.g.Join("Innocent", sim.Hash("i"), "CIS")
+	r.until("booted again", func() bool { p := r.g.Players(); return len(p) == 1 && p[0].Name == "Innocent" })
+	r.ok(r.st.Unblock(h))
+	slot = r.g.Join("Cheater", h, "Rep")
+	for range 3 {
+		r.tick()
+	}
+	if len(r.g.Players()) != 2 {
+		t.Fatal("still refused after unblock")
+	}
+	_, err = r.BlockPlayer(slot, "Cheater", "mark", "", time.Second)
+	r.ok(err)
+	time.Sleep(2100 * time.Millisecond)
+	r.g.Join("Cheater", h, "Rep")
+	r.tick()
+	if len(r.g.Players()) != 2 {
+		t.Fatal("timeout did not expire")
+	}
+}
+
+func TestSharedClientIDsCannotBeBlocked(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, nil)
+	h := sim.Hash("same")
+	slot := r.g.Join("A", h, "Rep")
+	r.g.Join("B", h, "Rep")
+	if _, err := r.BlockPlayer(slot, "A", "mark", "", 0); !errors.Is(err, ErrSharedID) {
+		t.Fatal(err)
+	}
+	r.ok(r.Kick(slot, "A"))
+	if p := r.g.Players(); len(p) != 1 || p[0].Name != "B" {
+		t.Fatal(p)
+	}
+}
+
+func TestLinkAndStats(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, nil)
+	_, err := r.st.CreateFirstAdmin("mark", "password1")
+	r.ok(err)
+	h := sim.Hash("m")
+	r.g.Join("Mark", h, "Rep")
+	r.tick()
+	code := r.NewLinkCode("mark")
+	r.g.Chat("Mark", "!link 00000000x")
+	r.g.Chat("Mark", "!link "+code)
+	r.until("linked", func() bool { u, _ := r.st.User("mark"); return slices.Contains(u.Links, h) })
+
+	r.g.Score("Mark", 5, 2)
+	r.tick()
+	r.g.Leave("Mark") // reconnects mid-match: the game forgets the score
+	r.tick()
+	r.g.Join("Mark", h, "Rep")
+	r.g.Score("Mark", 1, 1)
+	r.g.SetTickets(20, 0)
+	r.tick()
+	r.g.EndMatch()
+	r.waitMap("geo1c_con")
+	st, err := r.st.Stats("mark")
+	r.ok(err)
+	if s := st[0]; s.Kills != 6 || s.Deaths != 3 || s.Matches != 1 || s.Wins != 1 || s.KD != 2 {
+		t.Fatalf("%+v", s)
+	}
+}
+
+func TestCrashRestartResumesMap(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, nil)
+	r.waitMap("tat2g_con")
+	r.ok(r.EndMatch())
+	r.waitMap("geo1c_con")
+	r.g.Close()
+	r.until("restart", func() bool {
+		select {
+		case r.g = <-r.games:
+			return true
+		default:
+			return false
+		}
+	})
+	r.waitState(Running)
+	r.waitMap("geo1c_con")
+}
+
+func TestHangIsDetected(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, func(c *Config) { c.HangTimeout = 100 * time.Millisecond })
+	r.g.Hang()
+	r.tick() // runs into the RCON timeout
+	r.until("restart after hang", func() bool { return len(r.games) > 0 })
+}
+
+func TestGivesUpAfterRepeatedCrashes(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, nil)
+	for range maxQuickCrashes {
+		r.g.Close()
+		if r.until("restart or failure", func() bool { return len(r.games) > 0 || r.Info().State == Failed }); len(r.games) > 0 {
+			r.g = <-r.games
+		}
+	}
+	r.waitState(Failed)
+	r.ok(r.Start())
+	r.waitState(Running)
+	r.ok(r.Restart())
+	r.waitState(Running)
+	r.ok(r.Stop())
+	r.waitState(Stopped)
+	if err := r.Say("hi"); !errors.Is(err, ErrNotRunning) {
+		t.Fatal(err)
+	}
+}
+
+func TestSettings(t *testing.T) {
+	t.Parallel()
+	s := DefaultSettings()
+	if err := s.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []func(*Settings){
+		func(s *Settings) { s.Name = "/adminpw x" }, func(s *Settings) { s.Name = `a" /x` },
+		func(s *Settings) { s.TickRate = 0 }, func(s *Settings) { s.LanIP = "8.8.8.8" },
+		func(s *Settings) { s.PlayerLimit = 65 },
+	} {
+		b := s
+		if f(&b); b.Validate() == nil {
+			t.Errorf("accepted %+v", b)
+		}
+	}
+}

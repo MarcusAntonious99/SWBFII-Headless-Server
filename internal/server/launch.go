@@ -1,0 +1,215 @@
+package server
+
+import (
+	"bufio"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"swbf2server/internal/sim"
+)
+
+// Process is a running game server.
+type Process interface {
+	Done() <-chan struct{}
+	Kill()
+}
+
+// Launcher starts game servers: the real one under Wine, or the simulator.
+type Launcher interface {
+	Launch(args []string, rconPort int, lanIP string) (Process, error)
+}
+
+// SimLauncher runs the simulator inside this process.
+type SimLauncher struct {
+	Options  sim.Options
+	OnLaunch func(*sim.Game)
+}
+
+type simProcess struct{ *sim.Game }
+
+func (p simProcess) Kill() { p.Close() }
+
+func (l SimLauncher) Launch(args []string, port int, _ string) (Process, error) {
+	g, err := sim.Start(args, fmt.Sprintf("127.0.0.1:%d", port), l.Options)
+	if err != nil {
+		return nil, err
+	}
+	if l.OnLaunch != nil {
+		l.OnLaunch(g)
+	}
+	return simProcess{g}, nil
+}
+
+// WineLauncher runs the owner's copy of the game. That copy can be mounted
+// read-only: the game runs from a folder of links to it, next to our plugin.
+type WineLauncher struct {
+	GameDir  string // the install folder, holding GameData
+	AddonDir string // extra add-on maps, may be missing
+	RunDir   string
+	Prefix   string // Wine prefix
+	Plugin   string // our dinput8.dll
+	Wine     string
+	Extra    []string // extra switches from the environment
+}
+
+const exeName = "BattlefrontII.exe"
+
+// FindGameData accepts the install folder or GameData itself, in any case.
+func FindGameData(dir string) (string, error) {
+	for _, c := range []string{dir, find(dir, "GameData")} {
+		if c != "" && find(c, exeName) != "" {
+			return c, nil
+		}
+	}
+	return "", fmt.Errorf("no GameData/%s in %s: put your copy of the game there", exeName, dir)
+}
+
+func find(dir, name string) string {
+	list, _ := os.ReadDir(dir)
+	for _, e := range list {
+		if strings.EqualFold(e.Name(), name) {
+			return filepath.Join(dir, e.Name())
+		}
+	}
+	return ""
+}
+
+func linkAll(src, dst string, skip ...string) error {
+	list, err := os.ReadDir(src)
+	if err != nil {
+		return err
+	}
+next:
+	for _, e := range list {
+		for _, s := range skip {
+			if strings.EqualFold(s, e.Name()) {
+				continue next
+			}
+		}
+		if err := os.Symlink(filepath.Join(src, e.Name()), filepath.Join(dst, e.Name())); err != nil && !errors.Is(err, os.ErrExist) {
+			return err
+		}
+	}
+	return nil
+}
+
+func copyFile(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.Create(dst)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, in)
+	return errors.Join(err, out.Close())
+}
+
+// prepare builds the run folder afresh. Only links and copies live there.
+func (l WineLauncher) prepare() (string, error) {
+	data, err := FindGameData(l.GameDir)
+	if err != nil {
+		return "", err
+	}
+	if data, err = filepath.Abs(data); err != nil {
+		return "", err
+	}
+	run := filepath.Join(l.RunDir, "GameData")
+	if err := os.RemoveAll(run); err != nil {
+		return "", err
+	}
+	addon := filepath.Join(run, "addon")
+	if err := os.MkdirAll(addon, 0o755); err != nil {
+		return "", err
+	}
+	if err := linkAll(data, run, "addon", "dinput8.dll", exeName); err != nil {
+		return "", err
+	}
+	// A real copy, so the game takes the run folder for its own.
+	if err := copyFile(find(data, exeName), filepath.Join(run, exeName)); err != nil {
+		return "", err
+	}
+	if err := copyFile(l.Plugin, filepath.Join(run, "dinput8.dll")); err != nil {
+		return "", fmt.Errorf("install plugin: %w", err)
+	}
+	for _, dir := range []string{l.AddonDir, find(data, "addon")} {
+		if dir == "" {
+			continue
+		}
+		if err := linkAll(dir, addon); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+	}
+	return run, nil
+}
+
+type wineProcess struct {
+	l    WineLauncher
+	cmd  *exec.Cmd
+	done chan struct{}
+}
+
+func (l WineLauncher) env() []string {
+	return append(os.Environ(), "WINEPREFIX="+l.Prefix, "WINEDLLOVERRIDES=dinput8=n,b;mscoree,mshtml=", "WINEDEBUG=fixme-all")
+}
+
+func (l WineLauncher) Launch(args []string, port int, lanIP string) (Process, error) {
+	run, err := l.prepare()
+	if err != nil {
+		return nil, err
+	}
+	pluginLog := filepath.Join(l.RunDir, "plugin.log")
+	os.Remove(pluginLog)
+	args = append([]string{exeName}, args...)
+	cmd := exec.Command(l.Wine, append(args, l.Extra...)...)
+	cmd.Dir = run
+	cmd.Env = append(l.env(), fmt.Sprintf("SWBF_RCON_PORT=%d", port), "SWBF_LAN_IP="+lanIP, "SWBF_PLUGIN_LOG="+pluginLog)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	pr, pw := io.Pipe()
+	cmd.Stdout, cmd.Stderr = pw, pw
+	cmd.WaitDelay = 5 * time.Second
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	go func() {
+		sc := bufio.NewScanner(pr)
+		for sc.Scan() {
+			log.Printf("game: %s", sc.Text())
+		}
+		io.Copy(io.Discard, pr)
+	}()
+	p := &wineProcess{l: l, cmd: cmd, done: make(chan struct{})}
+	go func() {
+		err := cmd.Wait()
+		pw.Close()
+		// The game hides crashes behind exit code 0; the plugin's log tells more.
+		log.Printf("game process ended (%v)", err)
+		if b, err := os.ReadFile(pluginLog); err == nil {
+			for _, line := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+				log.Printf("plugin: %s", strings.TrimRight(line, "\r"))
+			}
+		}
+		close(p.done)
+	}()
+	return p, nil
+}
+
+func (p *wineProcess) Done() <-chan struct{} { return p.done }
+
+func (p *wineProcess) Kill() {
+	syscall.Kill(-p.cmd.Process.Pid, syscall.SIGKILL)
+	// Windows processes are children of wineserver, not of our command.
+	k := exec.Command(p.l.Wine+"server", "-k")
+	k.Env = p.l.env()
+	k.Run()
+}
