@@ -1,0 +1,161 @@
+# SWBF II (2005) Dedicated Server: Specification
+
+Draft v0.1 · December 22, 2026
+
+## Purpose and scope
+
+A self-hosted dedicated server for Star Wars Battlefront II (2005) on a LAN, managed from a terminal and a web GUI, and deployed as a TrueNAS app. Battlefront (2004) is a later phase.
+
+**Priority:** M = must (first release), S = should, G = stretch goal. Items marked *(proposed)* are suggestions beyond the original requirements.
+
+## Findings that shape the design
+
+- [SWBF2Admin](https://github.com/jweigelt/swbf2admin) (GPL-3.0, C#/.NET, Windows) covers a web panel, map rotation, kick and ban, chat commands, statistics and in-game Lua. It did not appear functional when tried, so it serves as a design guide, not the foundation.
+- Its README describes web admin accounts but no per-feature permission toggles, account tiers or full terminal control.
+- It supports the original dedicated server package as well as the GOG/Steam one. The GOG/Steam route depends on a GOG Galaxy account, which suits a container poorly.
+- A community [LAN fix project](https://github.com/afrowebster/Battlefront-II-2005-1.1-GoG-Steam-version-Tailscale-LAN) reports that `/norender` (no 3D rendering) crashes the GOG/Steam 1.1 server at startup, and provides a proxy DLL to work around it.
+- A [Docker image for Battlefront (2004)](https://github.com/LANCommander/LANCommander.Servers.StarWarsBattlefront) already runs that game’s server headless under Wine. This is encouraging for the same approach here, and useful for phase two.
+
+## Proposed architecture
+
+One Linux container holding two parts:
+
+1. **Game server:** the Windows `BattlefrontII.exe` dedicated server running under Wine, controlled through an RCON plugin.
+2. **Management service:** owns accounts, permissions, maps, moderation and stats, and exposes one internal API.
+
+The web GUI and the terminal tool (working name `swbfctl`) are both clients of that API. A feature is written once, so both interfaces get the same behavior and permission checks.
+
+## Platform and deployment
+
+| ID | Requirement | Priority |
+| --- | --- | --- |
+| PLT-1 | The server shall run on Linux. Native Windows support is not required. | M |
+| PLT-2 | The server shall install as a TrueNAS SCALE custom app (Docker Compose, 24.10 or later). | M |
+| PLT-3 | Game files, database, config, logs and add-on maps shall live on mounted datasets and survive app updates. | M |
+| PLT-4 | The image shall contain no game files; the owner supplies their own copy. | M |
+| PLT-5 | The app shall report health and restart a crashed or hung game server. | S |
+| PLT-6 | The same container should be easy to set up on other x86 Docker hosts, not only TrueNAS. | S |
+
+## Game hosting and LAN
+
+| ID | Requirement | Priority |
+| --- | --- | --- |
+| NET-1 | The server shall host one multiplayer session of Battlefront II (2005). | M |
+| NET-2 | Clients on the same LAN shall find and join the session from the in-game LAN browser. | M |
+| NET-3 | The session shall run with no internet connection. | S |
+| NET-4 | The app shall use host networking or an equivalent that passes LAN discovery traffic. | M |
+| NET-5 | Steam version clients shall be able to join the session. The disc version is out of scope for now. | M |
+| NET-6 | GOG version clients should be able to join the same session. | S |
+| NET-7 | Remote players shall be able to join over the internet. Not part of the first version. | G |
+| GAM-1 | An authorized user shall start, stop and restart the game server. | M |
+| GAM-2 | Server name, password, player limit, bot count, difficulty, heroes, friendly fire and tick rate shall be configurable. | M |
+
+## Interfaces
+
+| ID | Requirement | Priority |
+| --- | --- | --- |
+| INT-1 | Every server feature shall be available in both the terminal and the web GUI. | M |
+| INT-2 | The terminal shall work from the app shell and require an account login. | M |
+| INT-3 | The terminal shall offer scriptable commands with optional JSON output. | S |
+| INT-4 | The web GUI shall show live status, players and current map. | M |
+
+## Accounts and permissions
+
+| ID | Requirement | Priority |
+| --- | --- | --- |
+| ACC-1 | The server shall create and store user accounts. | M |
+| ACC-2 | Accounts are for operating the server only; game clients shall never need one to connect. | M |
+| ACC-3 | Accounts shall have a tier: admin or standard. | M |
+| ACC-4 | Each account shall have individually toggleable feature permissions. | M |
+| ACC-5 | Admins shall have all features by default. | M |
+| ACC-6 | An account may optionally be linked to one or more client IDs. | M |
+| ACC-7 | Linked accounts shall store leaderboard stats for those IDs. | M |
+| ACC-8 | Linking shall be verified by typing a one-time code in game chat. | S |
+| ACC-9 | Passwords shall be stored hashed, first run shall force an admin password, and the last admin cannot be removed. | M |
+
+### Default permissions *(proposed)*
+
+| Feature | Admin | Standard |
+| --- | --- | --- |
+| See map list | On | On |
+| Display current map | On | On |
+| Display leaderboard | On | On |
+| Display stored user stats (own) | On | On |
+| Display stored user stats (others) | On | Off |
+| Add map | On | Off |
+| Delete map | On | Off |
+| Change map order | On | Off |
+| Set next map | On | Off |
+| End current match | On | Off |
+| Toggle map rotation loop | On | Off |
+| Timeout, block, unblock | On | Off |
+| Grant hero, grant elite rifle | On | Off |
+| Start, stop, server settings | On | Off |
+| Manage accounts and permissions | On | Off |
+
+## Maps
+
+| ID | Requirement | Priority |
+| --- | --- | --- |
+| MAP-1 | Users shall view the installed maps and the current rotation. | M |
+| MAP-2 | Users shall add, delete and reorder rotation entries without ending the session. | M |
+| MAP-3 | The current and next map shall be displayed. | M |
+| MAP-4 | Deleting the map in play shall take effect after the match ends. | M |
+| MAP-5 | Users shall set the next map without interrupting the current match. | S |
+| MAP-6 | Rotations shall be savable as named presets. | S |
+| MAP-7 | Map rotations shall have a toggleable “loop” setting that starts from the beginning of the list when the end is reached. | M |
+| MAP-8 | Users shall end the current match and load the next map without ending the session. | S |
+| MAP-9 | The server shall support modded add-on maps. The first version shall not rule this out. | G |
+
+“Add” and “delete” here mean rotation entries. Installing new add-on map files may require a game server restart.
+
+## Admin commands and moderation
+
+| ID | Requirement | Priority |
+| --- | --- | --- |
+| ADM-1 | Timeout: remove a player and refuse rejoining for a set duration. | M |
+| ADM-2 | Block: refuse a player until unblocked. | M |
+| ADM-3 | Unblock: lift a block or timeout. | M |
+| ADM-4 | Kick, swap team and send a server message. | S |
+| ADM-5 | Every admin action shall be logged with account, target, time and reason. Reason shall be an optional field. | S |
+| ADM-6 | Grant a hero to a chosen player. | G |
+| ADM-7 | Grant an elite rifle to a chosen player. | G |
+
+Blocks should key on the client’s CD-key hash rather than name. IP blocks do not work on GOG servers, according to the SWBF2Admin README.
+
+## Leaderboard and stats
+
+| ID | Requirement | Priority |
+| --- | --- | --- |
+| STA-1 | The server shall display the current leaderboard: kills, deaths and score. | M |
+| STA-2 | The server shall display stored stats for linked accounts. | M |
+| STA-3 | Lifetime totals shall include matches played, wins, K/D ratio, and earned superlatives (public enemy, traitor, etc.). | S |
+| STA-4 | Stats shall be exportable as CSV or JSON. | G |
+
+## Security and operations
+
+| ID | Requirement | Priority |
+| --- | --- | --- |
+| OPS-1 | The RCON port shall not be exposed outside the container. | M |
+| OPS-2 | The web GUI shall be LAN-only by default, with optional HTTPS. | M |
+| OPS-3 | The database and config shall be backed up and restorable. | S |
+| OPS-4 | Logs shall be viewable from both interfaces. | S |
+
+## Acceptance tests
+
+1. Two LAN clients find and join the server with the internet disconnected.
+2. A map is added, moved and removed mid-match, nobody disconnects, and the next map follows the new order.
+3. A standard account without a permission is refused in both the terminal and the GUI.
+4. A blocked player cannot rejoin under a new name, and can after being unblocked.
+5. Accounts, blocks and stats remain after the app is updated.
+
+## Risks to test before building
+
+1. **Headless server under Wine:** confirm it starts, stays up and is visible to LAN clients.
+2. **RCON on the chosen server build:** confirm players, map rotation and moderation all work.
+3. **Client ID:** confirm each LAN client reports a distinct, stable key hash.
+4. **Heroes and elite rifles:** in-game Lua can be run, but whether it can grant either to one player is unverified.
+
+## Open decisions
+
+- Server build: a Steam client has joined a GOG LAN server with no modifications to either side, so GOG is the leading choice. Still to confirm: that it works as a headless dedicated server under Wine.
