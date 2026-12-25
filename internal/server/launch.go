@@ -2,6 +2,8 @@ package server
 
 import (
 	"bufio"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -58,9 +60,33 @@ type WineLauncher struct {
 	Plugin   string // our dinput8.dll
 	Wine     string
 	Extra    []string // extra switches from the environment
+	AnyBuild bool     // skip the check of the game's build
 }
 
-const exeName = "BattlefrontII.exe"
+const (
+	exeName = "BattlefrontII.exe"
+	// The plugin works with addresses inside this build only.
+	supportedBuild = "9737c82a16369918a67ec33f5e07205e7ff89fd05f556cc79cc11027416e5541"
+)
+
+func (l WineLauncher) checkBuild(exe string) error {
+	if l.AnyBuild {
+		return nil
+	}
+	f, err := os.Open(exe)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return err
+	}
+	if sum := hex.EncodeToString(h.Sum(nil)); sum != supportedBuild {
+		return fmt.Errorf("this copy of %s is not the supported GOG version 1.1 (its SHA-256 is %s)", exeName, sum)
+	}
+	return nil
+}
 
 // FindGameData accepts the install folder or GameData itself, in any case.
 func FindGameData(dir string) (string, error) {
@@ -124,6 +150,9 @@ func (l WineLauncher) prepare() (string, error) {
 	if data, err = filepath.Abs(data); err != nil {
 		return "", err
 	}
+	if err := l.checkBuild(find(data, exeName)); err != nil {
+		return "", err
+	}
 	run := filepath.Join(l.RunDir, "GameData")
 	if err := os.RemoveAll(run); err != nil {
 		return "", err
@@ -159,8 +188,11 @@ type wineProcess struct {
 	done chan struct{}
 }
 
+// env is deliberately small: the game needs nothing of ours, and Wine 9 can
+// crash on environments it does not expect.
 func (l WineLauncher) env() []string {
-	return append(os.Environ(), "WINEPREFIX="+l.Prefix, "WINEDLLOVERRIDES=dinput8=n,b;mscoree,mshtml=", "WINEDEBUG=fixme-all")
+	return []string{"PATH=/usr/local/bin:/usr/bin:/bin", "HOME=" + filepath.Dir(l.Prefix), "WINEPREFIX=" + l.Prefix,
+		"WINEDLLOVERRIDES=dinput8=n,b;mscoree,mshtml=", "WINEDEBUG=fixme-all"}
 }
 
 func (l WineLauncher) Launch(args []string, port int, lanIP string) (Process, error) {

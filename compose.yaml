@@ -1,0 +1,29 @@
+# TrueNAS SCALE 24.10 or later: Apps > Discover Apps > (three dots) > Install via YAML.
+# Any other x86 Docker host: docker compose up -d
+#
+# Change the two paths on the left of the colons first.
+services:
+  swbf2:
+    image: ghcr.io/marcusantonious99/swbfii-headless-server:latest
+    # The LAN browser finds servers by broadcast, which only reaches the
+    # container on the host's own network.
+    network_mode: host
+    user: "568:568"
+    environment:
+      TZ: Etc/UTC
+      # Port of the web GUI. The game itself always uses UDP 3656 and 3658.
+      SWBF_LISTEN: ":8080"
+      # Set to "true" for HTTPS, with your own data/tls/cert.pem and key.pem or
+      # a self-signed certificate that is made for you.
+      SWBF_HTTPS: "false"
+      # Set to "true" to try everything without the game files.
+      SWBF_SIM: "false"
+    volumes:
+      # Your copy of the game: the folder that holds GameData. Never written to.
+      - /mnt/POOL/swbf2/game:/game:ro
+      # Accounts, settings, stats, backups, logs and add-on maps.
+      - /mnt/POOL/swbf2/data:/data
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 30s
+    restart: unless-stopped

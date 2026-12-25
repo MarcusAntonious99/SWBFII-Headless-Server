@@ -44,7 +44,40 @@ func envBool(key string) bool {
 	return v
 }
 
+// health is the container's health check. It asks the running service, which
+// answers 503 once it has given up on restarting the game.
+func health() error {
+	addr := env("SWBF_LISTEN", ":8080")
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return err
+	}
+	if ip := net.ParseIP(host); host == "" || ip != nil && ip.IsUnspecified() {
+		host = "127.0.0.1"
+	}
+	scheme := "http"
+	if envBool("SWBF_HTTPS") {
+		scheme = "https"
+	}
+	c := http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	res, err := c.Get(scheme + "://" + net.JoinHostPort(host, port) + "/healthz")
+	if err != nil {
+		return err
+	}
+	res.Body.Close()
+	if res.StatusCode != 200 {
+		return errors.New(res.Status)
+	}
+	return nil
+}
+
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "health" {
+		if err := health(); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if err := run(); err != nil {
 		log.Fatal(err)
 	}
@@ -75,12 +108,12 @@ func run() error {
 		log.Print("SWBF_SIM is set: running a simulated game server with made-up players")
 		cfg.Launcher = server.SimLauncher{Options: sim.Options{LoadTime: 3 * time.Second, MatchLength: 5 * time.Minute, Bots: true}}
 	} else {
-		cfg.GameDir = game
+		cfg.GameDir, cfg.AddonDir = game, filepath.Join(data, "addon")
 		cfg.Launcher = server.WineLauncher{
-			GameDir: game, AddonDir: filepath.Join(data, "addon"), RunDir: filepath.Join(data, "run"),
+			GameDir: game, AddonDir: cfg.AddonDir, RunDir: filepath.Join(data, "run"),
 			Prefix: env("WINEPREFIX", filepath.Join(data, "wine")),
 			Plugin: env("SWBF_PLUGIN", "/opt/swbf/dinput8.dll"), Wine: env("SWBF_WINE", "wine"),
-			Extra: strings.Fields(os.Getenv("SWBF_EXTRA_ARGS")),
+			Extra: strings.Fields(os.Getenv("SWBF_EXTRA_ARGS")), AnyBuild: envBool("SWBF_ANY_BUILD"),
 		}
 	}
 	srv, err := server.New(cfg)

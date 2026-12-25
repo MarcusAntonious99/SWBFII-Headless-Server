@@ -7,3 +7,4 @@ GameData/
 *.dll
 *.db
 /bin/
+/plugin/build/

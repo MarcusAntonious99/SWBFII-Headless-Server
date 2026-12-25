@@ -99,16 +99,26 @@ func Stock() []Map {
 	return out
 }
 
-// Scan reads the mission names from the mission.lvl files of the game and its
-// add-ons. It returns nil if there is no readable stock mission.lvl.
-func Scan(gameData string) []Map {
+// Scan reads the mission names from the mission.lvl files of the game, its
+// add-ons and those in addonDir, which may be missing. It returns nil if there
+// is no readable stock mission.lvl.
+func Scan(gameData, addonDir string) []Map {
 	seen := map[string]Map{}
-	filepath.WalkDir(gameData, func(path string, d fs.DirEntry, err error) error {
+	scan(gameData, "", seen)
+	if addonDir != "" {
+		scan(addonDir, "addon", seen)
+	}
+	return list(seen)
+}
+
+// scan adds the maps under root, whose place inside GameData is prefix.
+func scan(root, prefix string, seen map[string]Map) {
+	filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
 		}
 		// GameData/data/_lvl_pc and GameData/addon/<name>/data/_lvl_pc
-		if d.IsDir() && strings.Count(strings.TrimPrefix(path, gameData), string(filepath.Separator)) > 5 {
+		if d.IsDir() && strings.Count(strings.TrimPrefix(path, root), string(filepath.Separator)) > 5 {
 			return fs.SkipDir
 		}
 		if d.IsDir() || !strings.EqualFold(d.Name(), "mission.lvl") {
@@ -118,8 +128,8 @@ func Scan(gameData string) []Map {
 		if err != nil {
 			return nil
 		}
-		rel, _ := filepath.Rel(gameData, path)
-		parts := strings.Split(filepath.ToSlash(rel), "/")
+		rel, _ := filepath.Rel(root, path)
+		parts := strings.Split(filepath.ToSlash(filepath.Join(prefix, rel)), "/")
 		addon := ""
 		if len(parts) > 1 && strings.EqualFold(parts[0], "addon") {
 			addon = parts[1]
@@ -134,6 +144,9 @@ func Scan(gameData string) []Map {
 		}
 		return nil
 	})
+}
+
+func list(seen map[string]Map) []Map {
 	var out []Map
 	hasStock := false
 	for _, m := range seen {

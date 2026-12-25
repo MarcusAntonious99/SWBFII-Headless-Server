@@ -45,6 +45,7 @@ type Config struct {
 	Store        *store.Store
 	Launcher     Launcher
 	GameDir      string // for reading the installed maps; empty in the simulator
+	AddonDir     string // more add-on maps; may be missing
 	RconPort     int    // 0 picks a free port on every start
 	Poll         time.Duration
 	StartTimeout time.Duration // from launch to the first RCON answer
@@ -668,7 +669,7 @@ func (s *Server) RescanMaps() {
 	var found []maps.Map
 	if s.cfg.GameDir != "" {
 		if data, err := FindGameData(s.cfg.GameDir); err == nil {
-			found = maps.Scan(data)
+			found = maps.Scan(data, s.cfg.AddonDir)
 		}
 	}
 	s.mu.Lock()
