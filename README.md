@@ -20,6 +20,8 @@ Everything is built and tested against a simulated game server. **It has not run
 
 Superlatives (public enemy, traitor and so on) are not recorded yet, because it is unknown how to read them from the game.
 
+The requirements are in the [specification](docs/specification.md). The [original version](docs/specification-v0.1-original.md) is kept for comparison.
+
 ## Install on TrueNAS SCALE (24.10 or later)
 
 1. Create two folders on a dataset, for example `swbf2/game` and `swbf2/data`. Give the user `apps` (568) write access to `data` and read access to `game`.
