@@ -190,6 +190,7 @@ func (s *Server) Start() error {
 }
 
 func (s *Server) start(resume bool) error {
+	prepared := s.cfg.Launcher.Prepare() // before the lock: it can take a while
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.proc != nil {
@@ -197,6 +198,9 @@ func (s *Server) start(resume bool) error {
 	}
 	s.state, s.detail = Failed, ""
 	fail := func(err error) error { s.detail = err.Error(); return err }
+	if prepared != nil {
+		return fail(prepared)
+	}
 
 	port := s.cfg.RconPort
 	if port == 0 {
@@ -1078,6 +1082,9 @@ func (s *Server) LiveMap(units bool) (rcon.LiveMap, error) {
 		return l.m, nil
 	}
 	m, err := rc.LiveMap(units)
+	if err == nil {
+		err = s.poll() // or a new map's posts would get the old map's name
+	}
 	if err != nil {
 		return rcon.LiveMap{}, err
 	}

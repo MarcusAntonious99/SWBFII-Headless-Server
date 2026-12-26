@@ -2,6 +2,7 @@ package server
 
 import (
 	"bufio"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -26,6 +27,7 @@ type Process interface {
 
 // Launcher starts game servers: the real one under Wine, or the simulator.
 type Launcher interface {
+	Prepare() error // whatever takes long, called before every Launch
 	Launch(args []string, rconPort int, lanIP string) (Process, error)
 }
 
@@ -38,6 +40,8 @@ type SimLauncher struct {
 type simProcess struct{ *sim.Game }
 
 func (p simProcess) Kill() { p.Close() }
+
+func (l SimLauncher) Prepare() error { return nil }
 
 func (l SimLauncher) Launch(args []string, port int, _ string) (Process, error) {
 	g, err := sim.Start(args, fmt.Sprintf("127.0.0.1:%d", port), l.Options)
@@ -193,6 +197,40 @@ type wineProcess struct {
 func (l WineLauncher) env() []string {
 	return []string{"PATH=/usr/local/bin:/usr/bin:/bin", "HOME=" + filepath.Dir(l.Prefix), "WINEPREFIX=" + l.Prefix,
 		"WINEDLLOVERRIDES=dinput8=n,b;mscoree,mshtml=", "WINEDEBUG=fixme-all"}
+}
+
+// Prepare builds the Wine folder on the very first start. It gets its name
+// only once it is complete: Wine never repairs one whose making was cut short.
+func (l WineLauncher) Prepare() error {
+	if _, err := os.Stat(l.Prefix); !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	log.Print("preparing Wine for the first start")
+	tmp := l
+	tmp.Prefix += ".new"
+	if err := os.RemoveAll(tmp.Prefix); err != nil {
+		return err
+	}
+	// A file, not a pipe: Wine's helpers would keep a pipe open.
+	out, err := os.Create(l.Prefix + ".log")
+	if err != nil {
+		return err
+	}
+	defer out.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	for _, c := range [][]string{{l.Wine, "wineboot", "-i"}, {l.Wine + "server", "-w"}} {
+		cmd := exec.CommandContext(ctx, c[0], c[1:]...)
+		cmd.Env = tmp.env()
+		cmd.Stdout, cmd.Stderr = out, out
+		if err := cmd.Run(); err != nil {
+			k := exec.Command(l.Wine+"server", "-k")
+			k.Env = tmp.env()
+			k.Run()
+			return fmt.Errorf("prepare Wine: %w; see %s", err, out.Name())
+		}
+	}
+	return os.Rename(tmp.Prefix, l.Prefix)
 }
 
 func (l WineLauncher) Launch(args []string, port int, lanIP string) (Process, error) {

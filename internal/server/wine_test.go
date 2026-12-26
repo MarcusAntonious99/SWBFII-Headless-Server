@@ -90,8 +90,19 @@ func TestPluginUnderWine(t *testing.T) {
 	if m, err := s.LiveMap(true); err != nil || len(m.Posts) != 1 || len(m.Units) != 1 || m.Units[0].Z != -4 {
 		t.Fatalf("%+v %v", m, err)
 	}
+	if _, err := os.Stat(dir + "/wine.new"); err == nil {
+		t.Fatal("the Wine folder was not finished")
+	}
 	if err := s.EndMatch(); err != nil {
 		t.Fatal(err)
+	}
+	for i := 0; ; i++ { // the name must fit the posts from the first answer on
+		if _, err := s.LiveMap(false); err == nil && s.Info().CurrentMap == next {
+			break
+		} else if i > 100 {
+			t.Fatal("the live map kept the old name")
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
 	wait("next map", func(i Info) bool { return i.CurrentMap == next })
 	s.mu.Lock()
