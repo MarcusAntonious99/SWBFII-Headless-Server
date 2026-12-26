@@ -86,6 +86,10 @@ type Server struct {
 		m  rcon.LiveMap
 		at time.Time
 	}
+	picMu   sync.Mutex // guards the picture of the last map asked for
+	picCode string
+	pic     *maps.Picture
+
 	removing map[string]time.Time // blocked players' last removal; guarded by opMu
 
 	mu sync.Mutex // guards everything below; never held during I/O with the game
@@ -1079,6 +1083,31 @@ func (s *Server) LiveMap(units bool) (rcon.LiveMap, error) {
 	}
 	l.m, l.at = m, time.Now()
 	return m, nil
+}
+
+// MapPicture returns the game's own picture of a map, or nil if there is none.
+func (s *Server) MapPicture(code string) *maps.Picture {
+	s.picMu.Lock()
+	defer s.picMu.Unlock()
+	if code == s.picCode {
+		return s.pic
+	}
+	s.picCode, s.pic = code, nil
+	data, err := FindGameData(s.cfg.GameDir)
+	if s.cfg.GameDir == "" || err != nil {
+		return nil
+	}
+	m := maps.Describe(code)
+	installed, _ := s.Maps()
+	for _, i := range installed {
+		if i.Code == code {
+			m = i
+		}
+	}
+	if s.pic, err = maps.ReadPicture(data, s.cfg.AddonDir, m); err != nil {
+		log.Printf("no picture for the live map of %s: %v", code, err)
+	}
+	return s.pic
 }
 
 func (s *Server) Settings() Settings {

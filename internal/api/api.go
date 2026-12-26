@@ -101,6 +101,7 @@ func (a *API) routes() []route {
 		{"GET /api/status", loggedIn, a.status},
 		{"GET /api/leaderboard", store.PermLeaderboard, a.leaderboard},
 		{"GET /api/livemap", store.PermMapCurrent, a.liveMap},
+		{"GET /api/livemap/picture", store.PermMapCurrent, a.mapPicture},
 		{"GET /api/maps", store.PermMapsView, a.maps},
 		{"GET /api/rotation", store.PermMapsView, a.rotation},
 		{"POST /api/rotation", store.PermMapsAdd, a.addMap},
@@ -476,8 +477,9 @@ func (a *API) status(c *ctx) (any, error) {
 
 type liveMapView struct {
 	rcon.LiveMap
-	Map  string `json:"map"`
-	Name string `json:"name"`
+	Map     string        `json:"map"`
+	Name    string        `json:"name"`
+	Picture *maps.Picture `json:"picture"` // what it covers; null without one
 }
 
 func (a *API) liveMap(c *ctx) (any, error) {
@@ -490,7 +492,24 @@ func (a *API) liveMap(c *ctx) (any, error) {
 		return nil, err
 	}
 	code := a.Server.Info().CurrentMap
-	return liveMapView{m, code, describe(code)}, nil
+	return liveMapView{m, code, describe(code), a.Server.MapPicture(code)}, nil
+}
+
+// mapPicture sends the picture of the map being played, which the caller names
+// so that browsers can keep it.
+func (a *API) mapPicture(c *ctx) (any, error) {
+	code := c.r.URL.Query().Get("map")
+	if code == "" || code != a.Server.Info().CurrentMap {
+		return nil, store.ErrNotFound
+	}
+	p := a.Server.MapPicture(code)
+	if p == nil {
+		return nil, store.ErrNotFound
+	}
+	c.w.Header().Set("Content-Type", "image/png")
+	c.w.Header().Set("Cache-Control", "private, max-age=3600")
+	c.w.Write(p.PNG)
+	return nil, nil
 }
 
 type leader struct {

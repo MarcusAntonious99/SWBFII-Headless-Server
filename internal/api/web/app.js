@@ -256,10 +256,17 @@ async function liveMapPage() {
     units && h("span", { class: "muted" }, "Players are ringed dots, bots plain dots, vehicles squares."));
   if (b.x0 > b.x1) return section("Live map: " + m.name, toggle, h("p", { class: "muted" }, units ? "Nobody is on the map yet." : "This map has no command posts."));
   // Everything is drawn on a square 1000 units wide, whatever the map's size.
-  const size = Math.max(b.x1 - b.x0, b.z1 - b.z0, 50) * 1.15;
-  const px = (x) => ((x - (b.x0 + b.x1) / 2) / size + .5) * 1000;
-  const py = (z) => ((z - (b.z0 + b.z1) / 2) / size + .5) * 1000;
+  let size = Math.max(b.x1 - b.x0, b.z1 - b.z0, 50) * 1.15, midX = (b.x0 + b.x1) / 2, midZ = (b.z0 + b.z1) / 2;
+  if (m.picture?.half) [size, midX, midZ] = [2 * m.picture.half, m.picture.x, m.picture.z];
+  else if (m.picture && m.posts.length) { // the game's own rule for such maps
+    const [x0, x1, z0, z1] = [Math.min(...m.posts.map((p) => p.x)), Math.max(...m.posts.map((p) => p.x)), Math.min(...m.posts.map((p) => p.z)), Math.max(...m.posts.map((p) => p.z))];
+    [size, midX, midZ] = [Math.max(x1 - x0, z1 - z0) + 200, (x0 + x1) / 2, (z0 + z1) / 2];
+  }
+  const px = (x) => ((x - midX) / size + .5) * 1000;
+  const py = (z) => ((z - midZ) / size + .5) * 1000;
   const picture = svg("svg", { viewBox: "0 0 1000 1000", class: "livemap", role: "img", "aria-label": `Map of ${m.name}. ` + m.posts.map((p) => `${p.name}: ${side(p.team)}`).join(", ") });
+  // The same element is used every second, so that the picture doesn't flicker.
+  if (m.picture) picture.append(b.image ||= svg("image", { href: "/api/livemap/picture?map=" + encodeURIComponent(m.map), width: 1000, height: 1000, preserveAspectRatio: "none" }));
   for (const p of m.posts) {
     picture.append(svg("g", { transform: `translate(${px(p.x)} ${py(p.z)})` },
       svg("title", {}, `${p.name}: ${side(p.team)}`),
@@ -269,8 +276,8 @@ async function liveMapPage() {
   for (const u of [...m.units].sort((a, c) => a.human - c.human)) {
     const c = sideColor(u.team), g = svg("g", { transform: `translate(${px(u.x)} ${py(u.z)})` },
       svg("title", {}, `${u.human ? "Player" : "Bot"}, ${side(u.team)}${u.vehicle ? ", in a vehicle" : ""}`));
-    if (u.human) g.append(svg("circle", { r: 15, fill: "none", stroke: "var(--text)", "stroke-width": 4 }));
-    g.append(u.vehicle ? svg("rect", { x: -9, y: -9, width: 18, height: 18, fill: c }) : svg("circle", { r: 8, fill: c }));
+    if (u.human) g.append(svg("circle", { r: 15, fill: "var(--bg)", stroke: "var(--text)", "stroke-width": 4 }));
+    g.append(u.vehicle ? svg("rect", { x: -9, y: -9, width: 18, height: 18, fill: c, stroke: "var(--bg)", "stroke-width": 2 }) : svg("circle", { r: 8, fill: c, stroke: "var(--bg)", "stroke-width": 2 }));
     picture.append(g);
   }
   return section("Live map: " + m.name, toggle, legend, picture);
