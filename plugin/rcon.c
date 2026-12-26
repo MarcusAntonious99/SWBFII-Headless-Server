@@ -108,6 +108,8 @@ static void execute(const char *command, char *out)
     } else if (strncmp(command, "/lua ", 5) == 0) {
         if (game_lua(command + 5, strlen(command + 5), out, RESPONSE_MAX) == 0 && !*out)
             strcpy(out, "ok");
+    } else if (strcmp(command, "/totals") == 0) { /* ours */
+        game_totals(out, RESPONSE_MAX);
     } else if (strncmp(command, "/livemap", 8) == 0) { /* ours too */
         game_live_map(strcmp(command + 8, " units") == 0, out, RESPONSE_MAX);
     } else {

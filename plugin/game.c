@@ -35,6 +35,10 @@ static const char SUPPORTED[] = "9737c82a16369918a67ec33f5e07205e7ff89fd05f556cc
 #define LUA_GETTOP 0x0069CC30
 #define LUA_SETTOP 0x0069D490
 #define LUA_TOSTRING 0x0069D640
+#define CHARACTERS 0x01E317D0 /* their number, then pointers to two arrays: */
+#define CHARACTER_SIZE 0x1B0
+#define COUNTERS_SIZE 0x1F8
+#define CONNECTED 0x01ECD570 /* one record of 0x60 bytes per client slot */
 #define VOTE_CRASH 0x005D2282
 #define VOTE_KICK 0x00599B11
 #define PASSWORD_CHECK 0x00599BC5
@@ -218,6 +222,31 @@ static const char LIVE_MAP[] =
     "   if x then table.insert(o,string.format(\"%s %d %d %.0f %.0f%s\",IsCharacterHuman(c) and \"h\" or \"b\",t,c,x,z,GetCharacterVehicle(c) and \" v\" or \"\")) end end end end end\n"
     " return table.concat(o,\"\\n\")\n"
     "end\n";
+
+/* The game counts what a player does as a hero apart from the rest, and
+ * /players shows only one of the two. Its own scoreboard adds them up. */
+void game_totals(char *out, size_t size)
+{
+    int count = *(volatile int *)VA(CHARACTERS);
+    const BYTE *characters = *(const BYTE *volatile *)VA(CHARACTERS + 4);
+    const BYTE *counters = *(const BYTE *volatile *)VA(CHARACTERS + 8);
+    size_t used = 0;
+    *out = 0;
+    if (!characters || !counters)
+        return;
+    for (int i = 0; i < count && i < 64 && used + 64 < size; i++) {
+        const BYTE *c = counters + i * COUNTERS_SIZE;
+        int score = 0, kills = 0, deaths = 0;
+        if (!((const BYTE *)VA(CONNECTED))[i * 0x60] || *(const int *)(characters + i * CHARACTER_SIZE + 0x130) != i)
+            continue; /* a bot, or nobody */
+        for (int hero = 0; hero < 2; hero++) {
+            score += *(const short *)(c + 0x1F0 + 2 * hero);
+            kills += *(const WORD *)(c + 4 + 2 * hero) + *(const WORD *)(c + 8 + 2 * hero) - 2 * (c[0xC + hero] + c[0xE + hero]);
+            deaths += c[0x5A + hero] + c[0x5C + hero];
+        }
+        used += (size_t)sprintf(out + used, "%d %d %d %d\n", i + 1, score, kills, deaths);
+    }
+}
 
 void game_live_map(int units, char *out, size_t size)
 {

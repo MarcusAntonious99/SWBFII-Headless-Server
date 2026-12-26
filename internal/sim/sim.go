@@ -26,6 +26,7 @@ type Player struct {
 	Slot                       int
 	Name, Team, Hash           string
 	Score, Kills, Deaths, Ping int
+	Hero                       bool // the table then shows none of the above
 }
 
 type Options struct {
@@ -138,6 +139,15 @@ func (g *Game) Leave(name string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.players = slices.DeleteFunc(g.players, func(p Player) bool { return p.Name == name })
+}
+
+// BecomeHero hides a player's numbers so far, as the real game does.
+func (g *Game) BecomeHero(name string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for i := range g.players {
+		g.players[i].Hero = g.players[i].Hero || g.players[i].Name == name
+	}
 }
 
 func (g *Game) Score(name string, kills, deaths int) {
@@ -346,8 +356,16 @@ func (g *Game) command(line string) (rows []string, after func()) {
 		}, nil
 	case "players":
 		for _, p := range g.players {
+			if p.Hero {
+				p.Score, p.Kills, p.Deaths = 0, 0, 0
+			}
 			rows = append(rows, fmt.Sprintf("%-2d %-17s %-3s %-3d %-3d %-3d %-4d %-15.15s%-32s",
 				p.Slot, `"`+p.Name+`"`, p.Team, p.Score, p.Kills, p.Deaths, p.Ping, "d9728d39-737d-47cd", p.Hash))
+		}
+		return rows, nil
+	case "totals":
+		for _, p := range g.players {
+			rows = append(rows, fmt.Sprintf("%d %d %d %d", p.Slot, p.Score, p.Kills, p.Deaths))
 		}
 		return rows, nil
 	case "maps":

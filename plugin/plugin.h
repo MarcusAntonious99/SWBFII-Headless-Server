@@ -29,6 +29,8 @@ void game_command(const char *command, char *out, size_t size);
 /* Runs Lua code and copies its first result, or the error. Returns 0 on
  * success. Main thread only. */
 int game_lua(const char *code, size_t len, char *out, size_t size);
+/* "slot score kills deaths" of every player, a row each. Main thread only. */
+void game_totals(char *out, size_t size);
 /* Command posts, and units if wanted, a row each. Main thread only. */
 void game_live_map(int units, char *out, size_t size);
 

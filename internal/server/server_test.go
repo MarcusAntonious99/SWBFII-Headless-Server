@@ -232,6 +232,7 @@ func TestLinkAndStats(t *testing.T) {
 	r.tick()
 	r.g.Join("Mark", h, "Rep")
 	r.g.Score("Mark", 1, 1)
+	r.g.BecomeHero("Mark")
 	r.g.SetTickets(20, 0)
 	r.tick()
 	r.g.EndMatch()

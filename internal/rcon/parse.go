@@ -31,7 +31,34 @@ func (c *Client) Players() ([]Player, error) {
 	if err != nil {
 		return nil, err
 	}
-	return ParsePlayers(msg)
+	players, err := ParsePlayers(msg)
+	if err != nil || len(players) == 0 {
+		return players, err
+	}
+	// The table shows a player's numbers as a hero or those without, never
+	// both. Our plugin adds them up.
+	if msg, err = c.Command("totals"); err != nil {
+		return nil, err
+	}
+	return players, addTotals(players, msg)
+}
+
+func addTotals(players []Player, msg string) error {
+	for _, row := range strings.Split(strings.TrimSpace(msg), "\n") {
+		if row == "" {
+			continue
+		}
+		var slot, score, kills, deaths int
+		if _, err := fmt.Sscan(row, &slot, &score, &kills, &deaths); err != nil {
+			return fmt.Errorf("totals row %q: %w", row, err)
+		}
+		for i := range players {
+			if p := &players[i]; p.Slot == slot {
+				p.Score, p.Kills, p.Deaths = score, kills, deaths
+			}
+		}
+	}
+	return nil
 }
 
 func (c *Client) Status() (Status, error) {

@@ -84,7 +84,7 @@ func TestPluginUnderWine(t *testing.T) {
 	defer s.Stop()
 	first, next := "", ""
 	wait("start", func(i Info) bool { first, next = i.CurrentMap, i.NextMap; return i.State == Running && first != "" })
-	if p := s.Players(); len(p) != 1 || p[0].Name != "KJC_Obi-Wan" {
+	if p := s.Players(); len(p) != 1 || p[0].Name != "KJC_Obi-Wan" || p[0].Kills != 5 {
 		t.Fatalf("%+v", p)
 	}
 	if m, _, err := s.LiveMap(true); err != nil || len(m.Posts) != 1 || len(m.Units) != 1 || m.Units[0].Z != -4 {
