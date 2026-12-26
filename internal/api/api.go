@@ -255,7 +255,7 @@ func statusOf(err error) int {
 		return he.code
 	case errors.Is(err, store.ErrNotFound), errors.Is(err, rotation.ErrNotFound), errors.Is(err, server.ErrGone):
 		return 404
-	case errors.Is(err, server.ErrNotRunning), errors.Is(err, server.ErrRunning), errors.Is(err, rcon.ErrBusy),
+	case errors.Is(err, server.ErrNotRunning), errors.Is(err, server.ErrTooFew), errors.Is(err, server.ErrRunning), errors.Is(err, rcon.ErrBusy),
 		errors.Is(err, store.ErrExists), errors.Is(err, store.ErrLastAdmin), errors.Is(err, rotation.ErrLast), errors.Is(err, server.ErrSharedID):
 		return 409
 	case errors.Is(err, rcon.ErrTimeout), errors.Is(err, rcon.ErrClosed), errors.Is(err, rcon.ErrLogin):

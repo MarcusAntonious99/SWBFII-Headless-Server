@@ -51,7 +51,7 @@ func (s Settings) Validate() error {
 	check(s.Name != "" && len(s.Name) <= 31 && text(s.Name), "name: use 1 to 31 plain characters, without quotes or backslashes")
 	check(len(s.Password) <= 15 && text(s.Password), "password: use at most 15 plain characters, without quotes or backslashes")
 	check(s.PlayerLimit >= 1 && s.PlayerLimit <= 64, "player_limit: 1 to 64")
-	check(s.MinPlayers >= 1 && s.MinPlayers <= s.PlayerLimit, "min_players: 1 to the player limit")
+	check(s.MinPlayers >= 0 && s.MinPlayers <= s.PlayerLimit, "min_players: 0 to the player limit")
 	check(s.Bots >= -1 && s.Bots <= 64, "bots: 0 to 64, or -1 for each map's own number")
 	check(s.Difficulty >= 1 && s.Difficulty <= 3, "difficulty: 1 to 3")
 	// The game crashes on purpose at 0 and ignores values below 10.

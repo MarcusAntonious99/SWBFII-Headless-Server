@@ -59,7 +59,7 @@ __attribute__((used)) static void __cdecl chat_input_c(int output, const wchar_t
     } else if (!strcmp(c, "/addmap") && arg) {
         add_map(arg);
         strcpy(response, "map added\n");
-    } else if (!strcmp(c, "/removemap") && arg) {
+    } else if (!strcmp(c, "/dropmap") && arg) {
         for (int i = 0; i < count; i++)
             if (!strcmp(maps[i], arg)) {
                 memmove(maps[i], maps[i + 1], (size_t)(7 - i) * 32);

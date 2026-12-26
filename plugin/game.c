@@ -1,6 +1,7 @@
 /* Everything that depends on the exact build of BattlefrontII.exe.
  *
- * NOT YET TESTED ON THE REAL GAME. The addresses and patches come from
+ * Tried on the real game: the console, the map list, ending a match. NOT YET
+ * TRIED: chat, the join password and the two vote patches. The addresses and patches come from
  * SWBF2Admin's RconServer by Jan "LeKeks" Weigelt, Yoni and AsLan (GPL-3.0,
  * https://github.com/jweigelt/swbf2admin). They are for the GOG build with the
  * checksum below, whose admin-password and password addresses afrowebster

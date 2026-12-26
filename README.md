@@ -6,13 +6,15 @@ You need your own copy of the game. No game files are included here or in the im
 
 ## State of the project
 
-Everything is built and tested against a simulated game server. **It has not run with the real game yet.** These points can only be settled with the game files:
+Everything is built and tested against a simulated game server. With the real game it starts without a screen, loads maps, plays matches with bots and changes maps, **but no player has joined yet.** After each map load, the real game waits about 97 seconds before the match begins; an "end match" in that time has no effect. The cause is unknown.
+
+These points still have to be settled:
 
 | To check | What the code assumes now | Where to change it |
 |---|---|---|
-| The game starts and stays up under Wine without a screen | The import hook for `/norender` is enough | `plugin/main.c` |
-| Remote console | Addresses taken from SWBF2Admin, for the GOG 1.1 build only | `plugin/game.c` |
-| Answers of `/status` and `/players`, and commands such as `removemap` | As SWBF2Admin parses and sends them | `internal/rcon/parse.go`, `internal/server/server.go` |
+| Answers of `/players` with players connected (bots are not listed) | As SWBF2Admin parses them | `internal/rcon/parse.go` |
+| Whether map changes hang with players connected | They don't; SWBF2Admin has a patch in case they do | `plugin/game.c` |
+| Chat, for `!link` codes | Address taken from SWBF2Admin | `plugin/game.c` |
 | Client IDs | Each LAN client reports its own, stable key hash. IDs shared by two connected players are refused for blocks and links | `internal/server/server.go` |
 | Who won a match | Flag and assault modes by score, others by reinforcements; side 1 is Republic or Rebels | `winner`, `teamNumber` in `internal/server/server.go` |
 | Join password on a LAN server | Needs SWBF2Admin's patch | `plugin/game.c` |

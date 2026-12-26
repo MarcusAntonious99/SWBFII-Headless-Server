@@ -313,7 +313,7 @@ async function settingsPage() {
   return section("Server settings", [], h("p", { class: "muted" }, "Changes apply when the game server next starts."),
     form(h("div", { class: "grid" },
       txt("Server name", "name", 31), txt("Password (empty for none)", "password", 15),
-      num("Player limit", "player_limit", 1, 64), num("Players needed to begin", "min_players", 1, 64),
+      num("Player limit", "player_limit", 1, 64), num("Players needed to begin (0: play while empty)", "min_players", 0, 64),
       num("Bots (-1: each map's own number)", "bots", -1, 64),
       field("Difficulty", h("select", { name: "difficulty" }, ["Easy", "Medium", "Hard"].map((t, i) => h("option", { value: i + 1, selected: s.difficulty === i + 1 }, t)))),
       num("Tick rate", "tick_rate", 10, 100), txt("LAN address to advertise (empty: automatic)", "lan_ip", 15),

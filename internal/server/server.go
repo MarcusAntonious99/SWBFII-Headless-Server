@@ -34,6 +34,7 @@ const (
 )
 
 var (
+	ErrTooFew     = errors.New("the match is waiting for players and can't be ended yet")
 	ErrNotRunning = errors.New("the game server is not running")
 	ErrRunning    = errors.New("the game server is already running")
 	ErrGone       = errors.New("that player is no longer in that slot")
@@ -92,6 +93,7 @@ type Server struct {
 	launched  time.Time
 	lastReply time.Time // any answer, including "busy"
 	lastReady time.Time // an answer that was not "busy"
+	needed    int       // players the running game waits for before it plays
 	crashes   int
 	restartAt time.Time
 	status    rcon.Status
@@ -210,7 +212,7 @@ func (s *Server) start(resume bool) error {
 	now := time.Now()
 	s.proc, s.state, s.addr = p, Starting, fmt.Sprintf("127.0.0.1:%d", port)
 	s.launched, s.lastReply, s.lastReady, s.restartAt = now, now, now, time.Time{}
-	s.synced = ""
+	s.synced, s.needed = "", s.settings.MinPlayers
 	log.Printf("starting the game server with %s", first)
 	go s.watch(p)
 	return nil
@@ -562,7 +564,7 @@ func (s *Server) syncMaps(rc *rcon.Client) error {
 	}
 	if retry && next != playing {
 		log.Printf("the game does not report %s as its next map; setting it again", next)
-		if _, err := rc.Command("removemap " + next); err != nil {
+		if _, err := rc.Command("dropmap " + next); err != nil {
 			return err
 		}
 		have = slices.DeleteFunc(have, func(m string) bool { return m == next })
@@ -577,7 +579,7 @@ func (s *Server) syncMaps(rc *rcon.Client) error {
 	}
 	for _, m := range have {
 		if m != playing && m != next {
-			if _, err := rc.Command("removemap " + m); err != nil {
+			if _, err := rc.Command("dropmap " + m); err != nil {
 				return err
 			}
 		}
@@ -686,6 +688,13 @@ func (s *Server) EndMatch() error {
 	defer s.opMu.Unlock()
 	if err := s.poll(); err != nil { // also makes sure the next map is set
 		return err
+	}
+	// With too few players the game stands still, and would hang on this.
+	s.mu.Lock()
+	few := len(s.players) < s.needed
+	s.mu.Unlock()
+	if few {
+		return ErrTooFew
 	}
 	rc, err := s.client()
 	if err != nil {

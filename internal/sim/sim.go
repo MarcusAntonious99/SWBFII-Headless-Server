@@ -336,16 +336,16 @@ func (g *Game) command(line string) (rows []string, after func()) {
 	case "addmap":
 		g.maps = append(g.maps, arg)
 		return []string{"map added"}, nil
-	case "removemap", "dropmap":
+	case "dropmap":
 		i := slices.Index(g.maps, arg)
 		if i < 0 || len(g.maps) == 1 {
-			return []string{"map not found"}, nil
+			return []string{"map dropped"}, nil // the real game says so too
 		}
 		g.maps = slices.Delete(g.maps, i, i+1)
 		if i < g.current || g.current == len(g.maps) {
 			g.current--
 		}
-		return []string{"map removed"}, nil
+		return []string{"map dropped"}, nil
 	case "boot", "swap":
 		slot, _ := strconv.Atoi(arg)
 		i := slices.IndexFunc(g.players, func(p Player) bool { return p.Slot == slot })

@@ -38,6 +38,9 @@ func newRig(t *testing.T, change func(*Config)) *rig {
 		s.Replace([]string{"tat2g_con", "geo1c_con", "hot1g_con"}, true)
 		return nil
 	}))
+	set := r.Settings()
+	set.MinPlayers = 0
+	r.ok(r.SaveSettings(set))
 	r.ok(r.Start())
 	r.g = <-r.games
 	r.waitState(Running)
@@ -107,6 +110,23 @@ func TestRotationEditsMidMatch(t *testing.T) {
 	if err := r.AddMap("nope1g_con", -1); !errors.Is(err, ErrUnknownMap) {
 		t.Fatal(err)
 	}
+}
+
+func TestEndMatchNeedsPlayers(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, nil)
+	set := r.Settings()
+	set.MinPlayers = 1
+	r.ok(r.SaveSettings(set))
+	r.ok(r.Restart())
+	r.g = <-r.games
+	r.waitState(Running)
+	if err := r.EndMatch(); !errors.Is(err, ErrTooFew) {
+		t.Fatal(err)
+	}
+	r.g.Join("Mark", sim.Hash("m"), "Rep")
+	r.ok(r.EndMatch())
+	r.waitMap("geo1c_con")
 }
 
 func TestLoopOffRepeatsLastMap(t *testing.T) {
