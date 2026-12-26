@@ -310,14 +310,14 @@ async function settingsPage() {
   const num = (label, name, min, max) => field(label, h("input", { name, type: "number", min, max, value: s[name], required: true }));
   const txt = (label, name, max) => field(label, h("input", { name, maxLength: max, value: s[name] }));
   const box = (label, name) => check(label, h("input", { name, type: "checkbox", checked: s[name] }));
-  return section("Server settings", [], h("p", { class: "muted" }, "Changes apply when the game server next starts."),
+  return section("Server settings", [], h("p", { class: "muted" }, "Changes apply when the game server next starts. With \"keep playing\" off, the match in play is finished with bots, and the next map waits for the players needed."),
     form(h("div", { class: "grid" },
       txt("Server name", "name", 31), txt("Password (empty for none)", "password", 15),
       num("Player limit", "player_limit", 1, 64), num("Players needed to start (0: start with bots only)", "min_players", 0, 64),
       num("Bots (-1: each map's own number)", "bots", -1, 64),
       field("Difficulty", h("select", { name: "difficulty" }, ["Easy", "Medium", "Hard"].map((t, i) => h("option", { value: i + 1, selected: s.difficulty === i + 1 }, t)))),
       num("Tick rate", "tick_rate", 10, 100), txt("LAN address to advertise (empty: automatic)", "lan_ip", 15),
-      box("Heroes", "heroes"), box("Friendly fire", "friendly_fire"), box("Keep playing when everyone leaves (off: the next map waits for players)", "keep_playing"), box("Assign teams automatically", "auto_assign"), box("Start the game with the app", "auto_start")),
+      box("Heroes", "heroes"), box("Friendly fire", "friendly_fire"), box("Keep playing when everyone leaves", "keep_playing"), box("Assign teams automatically", "auto_assign"), box("Start the game with the app", "auto_start")),
     async (v, f) => {
       for (const k of ["player_limit", "min_players", "bots", "difficulty", "tick_rate"]) v[k] = Number(v[k]);
       for (const k of ["heroes", "friendly_fire", "keep_playing", "auto_assign", "auto_start"]) v[k] = f[k].checked;

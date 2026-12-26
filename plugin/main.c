@@ -159,19 +159,19 @@ void set_min_players(int n) { min_players = n; }
  * and put it back once the next map is loading, well before that begins. */
 static DWORD WINAPI watch(void *arg)
 {
-    int was_ended = 0, was_over = 0, lifted = 0;
+    int was_ended = 0, was_steps = 0, lifted = 0;
     LONG set = -1;
     (void)arg;
     for (;;) {
-        int ended = game_ended(), over = game_over();
+        int ended = game_ended(), steps = game_steps();
         if (ended && !was_ended) {
             rcon_broadcast("Game has ended");
             lifted = 1;
         }
-        if (!ended || (was_over && !over))
+        if (!ended || (was_steps > 0 && steps == 0))
             lifted = 0;
         was_ended = ended;
-        was_over = over;
+        was_steps = steps;
 
         LONG want = min_players < 0 ? -1 : lifted ? 0 : min_players;
         if (want != set) {
