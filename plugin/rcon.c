@@ -93,9 +93,9 @@ void rcon_broadcast(const char *row)
     LeaveCriticalSection(&clients_lock);
 }
 
-static int runs_lua(const char *command)
+static int main_thread_only(const char *command)
 {
-    return strncmp(command, "/lua ", 5) == 0 || strncmp(command, "/livemap", 8) == 0;
+    return strncmp(command, "/lua ", 5) == 0 || strncmp(command, "/livemap", 8) == 0 || strncmp(command, "/award ", 7) == 0;
 }
 
 static void execute(const char *command, char *out)
@@ -145,8 +145,8 @@ static void run(const char *command, char *out)
     EnterCriticalSection(&command_lock);
     out[0] = 0;
     if (GetTickCount() - last_pump > NO_PUMP_MS) {
-        if (runs_lua(command))
-            strcpy(out, "busy"); /* Lua is for the main thread only */
+        if (main_thread_only(command))
+            strcpy(out, "busy");
         else
             execute(command, out);
         LeaveCriticalSection(&command_lock);

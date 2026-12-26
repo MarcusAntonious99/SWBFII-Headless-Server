@@ -265,7 +265,9 @@ void game_totals(char *out, size_t size)
 enum { NO_GIFT, ONE_LIFE, MAP };
 static struct {
     BYTE kind;
-    BYTE *soldier; /* the one that has it in hand */
+    WORD pinned;         /* awards that would outlast a death */
+    const BYTE *soldier; /* the one that has it in hand, and its class: */
+    const BYTE *class;   /* a class change on foot may reuse the soldier */
 } gifts[64];
 
 static BYTE *living_soldier(BYTE *c)
@@ -316,6 +318,12 @@ static int take_in_hand(BYTE *s, int slot)
     return 1;
 }
 
+static void done(int i, const BYTE *s)
+{
+    gifts[i].soldier = s;
+    gifts[i].class = FIELD(const BYTE *, s, 0x440);
+}
+
 /* Returns 0 if the soldier has no award weapon. */
 static int give(int i, BYTE *c, BYTE *s)
 {
@@ -326,10 +334,12 @@ static int give(int i, BYTE *c, BYTE *s)
     FIELD(short, medals, 0x16 + 2 * award) = *(const short *)VA(AWARDS_NEEDED + 12 * award);
     /* When it was earned: a death within 30 seconds of it would not count. */
     FIELD(float, medals, 0x28 + 4 * award) = gifts[i].kind == MAP ? 1e30f : -1000.0f;
+    if (gifts[i].kind == MAP)
+        gifts[i].pinned |= (WORD)(1 << award);
     FIELD(WORD, medals, 0x4C) |= (WORD)(1 << award);
     /* In a vehicle or steering a droid: once they are back on foot. */
     if (!FIELD(DWORD, c, 0x14C) && !FIELD(DWORD, c, 0x150) && take_in_hand(s, slot))
-        gifts[i].soldier = s;
+        done(i, s);
     return 1;
 }
 
@@ -349,6 +359,12 @@ void game_award(int slot, int until_map_ends, char *out)
     gifts[i].kind = until_map_ends ? MAP : ONE_LIFE;
     gifts[i].soldier = NULL;
     if (s && give(i, c, s)) {
+        /* One life instead of the whole map: that goes for earlier classes too. */
+        for (int a = 0; !until_map_ends && a < 9; a++)
+            if (gifts[i].pinned & (1 << a))
+                FIELD(float, FIELD(BYTE *, c, 0x1A0), 0x28 + 4 * a) = -1000.0f;
+        if (!until_map_ends)
+            gifts[i].pinned = 0;
         strcpy(out, "given");
     } else if (until_map_ends) {
         strcpy(out, "later");
@@ -371,11 +387,11 @@ void game_award_step(void)
             continue;
         BYTE *c = character(i), *s = c ? living_soldier(c) : NULL;
         if (!c || (!s && gifts[i].kind == ONE_LIFE))
-            gifts[i].kind = NO_GIFT;
+            gifts[i].kind = NO_GIFT, gifts[i].pinned = 0;
         if (!s)
             gifts[i].soldier = NULL;
-        else if (gifts[i].soldier != s && !give(i, c, s))
-            gifts[i].soldier = s; /* nothing for this class */
+        else if ((gifts[i].soldier != s || gifts[i].class != FIELD(const BYTE *, s, 0x440)) && !give(i, c, s))
+            done(i, s); /* nothing for this class */
     }
 }
 
