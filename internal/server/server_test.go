@@ -262,6 +262,26 @@ func TestCrashRestartResumesMap(t *testing.T) {
 	r.waitMap("geo1c_con")
 }
 
+func TestCrashBetweenMapsGoesOn(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, nil)
+	r.waitMap("tat2g_con")
+	r.mu.Lock()
+	r.finishMatch() // as when the game reports the end
+	r.mu.Unlock()
+	r.g.Close()
+	r.until("restart", func() bool {
+		select {
+		case r.g = <-r.games:
+			return true
+		default:
+			return false
+		}
+	})
+	r.waitState(Running)
+	r.waitMap("geo1c_con")
+}
+
 func TestHangIsDetected(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, func(c *Config) { c.HangTimeout = 100 * time.Millisecond })

@@ -236,6 +236,7 @@ func (s *Server) watch(p Process) {
 		s.rc.Close()
 		s.rc = nil
 	}
+	betweenMaps := s.match != nil && s.match.ended
 	s.match, s.players, s.status = nil, nil, rcon.Status{}
 	if s.state == Stopping {
 		s.rot.Stopped()
@@ -243,6 +244,12 @@ func (s *Server) watch(p Process) {
 		s.state, s.detail = Stopped, ""
 		log.Print("the game server has stopped")
 		return
+	}
+	if betweenMaps { // the restart shall not play the finished map again
+		if _, next := s.rot.Next(); next != "" {
+			s.rot.Started(next)
+			s.saveRotation()
+		}
 	}
 	if time.Since(s.launched) > 10*time.Minute {
 		s.crashes = 0
