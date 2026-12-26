@@ -363,6 +363,14 @@ func (g *Game) command(line string) (rows []string, after func()) {
 				p.Slot, `"`+p.Name+`"`, p.Team, p.Score, p.Kills, p.Deaths, p.Ping, "d9728d39-737d-47cd", p.Hash))
 		}
 		return rows, nil
+	case "award":
+		slot, _, _ := strings.Cut(arg, " ")
+		for _, p := range g.players {
+			if strconv.Itoa(p.Slot) == slot {
+				return []string{"given"}, nil
+			}
+		}
+		return []string{"dead"}, nil
 	case "totals":
 		for _, p := range g.players {
 			rows = append(rows, fmt.Sprintf("%d %d %d %d", p.Slot, p.Score, p.Kills, p.Deaths))

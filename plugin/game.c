@@ -39,6 +39,8 @@ static const char SUPPORTED[] = "9737c82a16369918a67ec33f5e07205e7ff89fd05f556cc
 #define CHARACTER_SIZE 0x1B0
 #define COUNTERS_SIZE 0x1F8
 #define CONNECTED 0x01ECD570 /* one record of 0x60 bytes per client slot */
+#define SOLDIER_VTABLE 0x0079DECC /* of the part a character points to */
+#define AWARDS_NEEDED 0x0078B490  /* 12 bytes per award */
 #define VOTE_CRASH 0x005D2282
 #define VOTE_KICK 0x00599B11
 #define PASSWORD_CHECK 0x00599BC5
@@ -223,28 +225,157 @@ static const char LIVE_MAP[] =
     " return table.concat(o,\"\\n\")\n"
     "end\n";
 
+static BYTE *character(int i)
+{
+    BYTE *all = *(BYTE *volatile *)VA(CHARACTERS + 4);
+    if (!all || i < 0 || i >= 64 || i >= *(volatile int *)VA(CHARACTERS) || !((const BYTE *)VA(CONNECTED))[i * 0x60])
+        return NULL;
+    all += i * CHARACTER_SIZE;
+    return *(const int *)(all + 0x130) == i ? all : NULL; /* a bot, or nobody */
+}
+
 /* The game counts what a player does as a hero apart from the rest, and
  * /players shows only one of the two. Its own scoreboard adds them up. */
 void game_totals(char *out, size_t size)
 {
     int count = *(volatile int *)VA(CHARACTERS);
-    const BYTE *characters = *(const BYTE *volatile *)VA(CHARACTERS + 4);
     const BYTE *counters = *(const BYTE *volatile *)VA(CHARACTERS + 8);
     size_t used = 0;
     *out = 0;
-    if (!characters || !counters)
+    if (!counters)
         return;
     for (int i = 0; i < count && i < 64 && used + 64 < size; i++) {
         const BYTE *c = counters + i * COUNTERS_SIZE;
         int score = 0, kills = 0, deaths = 0;
-        if (!((const BYTE *)VA(CONNECTED))[i * 0x60] || *(const int *)(characters + i * CHARACTER_SIZE + 0x130) != i)
-            continue; /* a bot, or nobody */
+        if (!character(i))
+            continue;
         for (int hero = 0; hero < 2; hero++) {
             score += *(const short *)(c + 0x1F0 + 2 * hero);
             kills += *(const WORD *)(c + 4 + 2 * hero) + *(const WORD *)(c + 8 + 2 * hero) - 2 * (c[0xC + hero] + c[0xE + hero]);
             deaths += c[0x5A + hero] + c[0x5C + hero];
         }
         used += (size_t)sprintf(out + used, "%d %d %d %d\n", i + 1, score, kills, deaths);
+    }
+}
+
+/* Soldiers carry the award weapon of their class from the start, but can only
+ * take it in hand once they have the award it belongs to. So a gift is the award
+ * plus the switch, which the game sends to the player like any other. */
+#define FIELD(type, at, offset) (*(type *)((BYTE *)(at) + (offset)))
+enum { NO_GIFT, ONE_LIFE, MAP };
+static struct {
+    BYTE kind;
+    BYTE *soldier; /* the one that has it in hand */
+} gifts[64];
+
+static BYTE *living_soldier(BYTE *c)
+{
+    BYTE *part = FIELD(BYTE *, c, 0x148), *s = part - 0x240;
+    if (!part || FIELD(void *, part, 0) != VA(SOLDIER_VTABLE))
+        return NULL;
+    return FIELD(BYTE *, s, 0x30C) == c && FIELD(DWORD, s, 0x1FC) & 8 ? s : NULL;
+}
+
+/* The slot of the weapon to give, or -1. The pistol is only for classes that
+ * have nothing better. */
+static int award_slot(const BYTE *soldier, int *award)
+{
+    const BYTE *class = FIELD(const BYTE *, soldier, 0x440);
+    int found = -1;
+    for (int i = 0; i < 8 && i < FIELD(signed char, class, 0x790); i++) {
+        const BYTE *weapon = FIELD(const BYTE *, soldier, 0x720 + 4 * i);
+        if (!weapon || FIELD(BYTE, class, 0x788 + i) != 0)
+            continue;
+        int unlock = FIELD(short, FIELD(const BYTE *, weapon, 0x64), 0x1D2);
+        if (unlock >= 0 && unlock < 9 && (found < 0 || *award == 0))
+            found = i, *award = unlock;
+    }
+    return found;
+}
+
+static int take_in_hand(BYTE *s, int slot)
+{
+    int held = FIELD(signed char, s, 0x740);
+    if (held == slot)
+        return 1;
+    if (held < 0 || held >= 8)
+        return 0;
+    BYTE *old = FIELD(BYTE *, s, 0x720 + 4 * held), *new = FIELD(BYTE *, s, 0x720 + 4 * slot);
+    if (!old || !new)
+        return 0;
+    typedef void(__attribute__((thiscall)) * raise)(void *weapon, int channel, int quiet);
+    int raised = FIELD(DWORD, old, 0xAC) & 4;
+    if (raised)
+        FIELD(raise, FIELD(BYTE *, old, 0), 0x78)(old, 0, 0);
+    FIELD(signed char, s, 0x740) = (signed char)slot;
+    if (raised) {
+        FIELD(raise, FIELD(BYTE *, new, 0), 0x74)(new, 0, 0);
+        FIELD(float, s, 0x760) = 0; /* no longer zoomed in */
+        FIELD(BYTE, s, 0x3A0) = 0;
+    }
+    return 1;
+}
+
+/* Returns 0 if the soldier has no award weapon. */
+static int give(int i, BYTE *c, BYTE *s)
+{
+    BYTE *medals = FIELD(BYTE *, c, 0x1A0);
+    int award = 0, slot = award_slot(s, &award);
+    if (slot < 0 || !medals)
+        return 0;
+    FIELD(short, medals, 0x16 + 2 * award) = *(const short *)VA(AWARDS_NEEDED + 12 * award);
+    /* When it was earned: a death within 30 seconds of it would not count. */
+    FIELD(float, medals, 0x28 + 4 * award) = gifts[i].kind == MAP ? 1e30f : -1000.0f;
+    FIELD(WORD, medals, 0x4C) |= (WORD)(1 << award);
+    /* In a vehicle or steering a droid: once they are back on foot. */
+    if (!FIELD(DWORD, c, 0x14C) && !FIELD(DWORD, c, 0x150) && take_in_hand(s, slot))
+        gifts[i].soldier = s;
+    return 1;
+}
+
+void game_award(int slot, int until_map_ends, char *out)
+{
+    int i = slot - 1;
+    BYTE *c = character(i), *s = c ? living_soldier(c) : NULL;
+    if (!c) {
+        strcpy(out, "gone");
+        return;
+    }
+    if (!until_map_ends && !s) {
+        strcpy(out, "dead");
+        return;
+    }
+    BYTE before = gifts[i].kind;
+    gifts[i].kind = until_map_ends ? MAP : ONE_LIFE;
+    gifts[i].soldier = NULL;
+    if (s && give(i, c, s)) {
+        strcpy(out, "given");
+    } else if (until_map_ends) {
+        strcpy(out, "later");
+    } else {
+        gifts[i].kind = before;
+        strcpy(out, "none");
+    }
+}
+
+void game_award_step(void)
+{
+    if (game_ended() || !teams_exist()) {
+        memset(gifts, 0, sizeof gifts);
+        return;
+    }
+    if (!game_ready())
+        return;
+    for (int i = 0; i < 64; i++) {
+        if (gifts[i].kind == NO_GIFT)
+            continue;
+        BYTE *c = character(i), *s = c ? living_soldier(c) : NULL;
+        if (!c || (!s && gifts[i].kind == ONE_LIFE))
+            gifts[i].kind = NO_GIFT;
+        if (!s)
+            gifts[i].soldier = NULL;
+        else if (gifts[i].soldier != s && !give(i, c, s))
+            gifts[i].soldier = s; /* nothing for this class */
     }
 }
 

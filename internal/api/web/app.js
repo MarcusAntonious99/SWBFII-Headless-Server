@@ -49,8 +49,8 @@ function toast(text, error) {
 // act runs a change, reports it and redraws.
 async function act(method, path, body, ok = "Done") {
   try {
-    await api(method, path, body);
-    toast(ok);
+    const r = await api(method, path, body);
+    toast(r?.message || ok);
     return true;
   } catch (e) {
     toast(e.message, true);
@@ -135,7 +135,7 @@ const pages = {
   overview: { title: "Overview", show: () => true, view: overview, live: true },
   livemap: { title: "Live map", show: () => can("maps.current"), view: liveMapPage, live: true, every: 1000 },
   maps: { title: "Maps", show: () => can("maps.view"), view: mapsPage, live: true },
-  players: { title: "Players", show: () => can("players.kick") || can("players.block"), view: playersPage, live: true },
+  players: { title: "Players", show: () => can("players.kick") || can("players.block") || can("players.grant"), view: playersPage, live: true },
   stats: { title: "Stats", show: () => can("stats.own") || can("stats.others"), view: statsPage },
   settings: { title: "Server settings", show: () => can("server.control"), view: settingsPage },
   accounts: { title: "Accounts", show: () => can("accounts.manage"), view: accountsPage },
@@ -365,6 +365,9 @@ async function playersPage() {
       h("span", {},
         can("players.kick") && [small("Swap team", () => send(p, "swap", "Team swapped")({})), " ",
           small("Kick", () => openDialog(`Kick ${p.name}?`, "They can rejoin right away.", [reason()], "Kick", send(p, "kick", "Kicked"))), " "],
+        can("players.grant") && [small("Award weapon", () => openDialog(`Give ${p.name} an award weapon?`, "They get the one that fits their class.",
+          [field("How long", h("select", { name: "keep" }, h("option", { value: "" }, "For one life"), h("option", { value: "1" }, "Until the map ends")))],
+          "Give", (v) => act("POST", `/players/${p.slot}/grant`, { name: p.name, item: "award-weapon", keep: !!v.keep }))), " "],
         can("players.block") && p.id_ok && [
           small("Timeout", () => openDialog(`Time out ${p.name}?`, "They are removed and can't rejoin until it ends.",
             [field("For", h("select", { name: "seconds" }, durations.map(([v, t]) => h("option", { value: v }, t)))), reason()], "Time out", send(p, "block", "Timed out"))), " ",

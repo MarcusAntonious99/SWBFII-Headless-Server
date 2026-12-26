@@ -48,7 +48,7 @@ var Perms = []Perm{
 	{PermMatchEnd, "End current match", false},
 	{PermMapsLoop, "Toggle map rotation loop", false},
 	{PermBlock, "Timeout, block, unblock", false},
-	{PermGrant, "Grant hero, grant elite rifle", false},
+	{PermGrant, "Grant hero, grant award weapon", false},
 	{PermServer, "Start, stop, server settings", false},
 	{PermAccounts, "Manage accounts and permissions", false},
 	{PermKick, "Kick and swap team", false},

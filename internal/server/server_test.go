@@ -369,3 +369,29 @@ func TestLiveMapFitsItsName(t *testing.T) {
 		t.Fatalf("%q %v", code, err)
 	}
 }
+
+func TestAwardFromChat(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, nil)
+	_, err := r.st.CreateFirstAdmin("mark", "password1")
+	r.ok(err)
+	r.ok(r.st.Link("mark", sim.Hash("m")))
+	r.g.Join("Mark", sim.Hash("m"), "Rep")
+	r.g.Join("Road Map", sim.Hash("a"), "CIS")
+	r.tick()
+	for _, c := range []struct{ speaker, text, want string }{
+		{"Mark", "", "Mark has the award weapon of their class for this life."},
+		{"Mark", "map", "Mark has the award weapon of their class until the map ends."},
+		{"Mark", "road map", "Road Map has the award weapon of their class for this life."},
+		{"Mark", "road", "Road Map has the award weapon of their class for this life."},
+		{"Mark", "mark map", "Mark has the award weapon of their class until the map ends."},
+		{"Mark", "road map map", "Road Map has the award weapon of their class until the map ends."},
+		{"Mark", "nobody", ""},
+		{"Mark", "a", ""}, // fits both
+		{"Road Map", "", ""},
+	} {
+		if msg, err := r.awardChat(c.speaker, c.text); msg != c.want || (err == nil) != (c.want != "") {
+			t.Errorf("%q: %q %v", c.text, msg, err)
+		}
+	}
+}

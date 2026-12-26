@@ -292,6 +292,11 @@ func (s *Store) User(name string) (*User, error) {
 	return one(loadUsers(s.db, "WHERE name=?", name))
 }
 
+// UserByClient returns the account that a game client is linked to.
+func (s *Store) UserByClient(hash string) (*User, error) {
+	return one(loadUsers(s.db, "WHERE id=(SELECT user_id FROM links WHERE hash=?)", hash))
+}
+
 func one(u []*User, err error) (*User, error) {
 	if err != nil {
 		return nil, err

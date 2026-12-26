@@ -872,6 +872,40 @@ func (s *Server) SwapTeam(slot int, name string) error {
 	})
 }
 
+// Award gives a player the award weapon of their class: for one life, or until
+// the map ends if keep is set. It returns what happened, for people to read.
+func (s *Server) Award(slot int, name string, keep bool) (msg string, err error) {
+	err = s.onPlayer(slot, name, func(rc *rcon.Client, p PlayerInfo) error {
+		cmd := fmt.Sprintf("award %d", slot)
+		if keep {
+			cmd += " map"
+		}
+		answer, err := rc.Command(cmd)
+		if err != nil {
+			return err
+		}
+		switch strings.TrimSpace(answer) {
+		case "given":
+			msg = name + " has the award weapon of their class for this life."
+			if keep {
+				msg = name + " has the award weapon of their class until the map ends."
+			}
+		case "later": // only with keep
+			msg = name + " gets an award weapon as soon as they can use one, until the map ends."
+		case "gone":
+			return ErrGone
+		case "none":
+			return fmt.Errorf("%s's class has no award weapon", name)
+		case "dead":
+			return fmt.Errorf("%s isn't alive right now", name)
+		default:
+			return fmt.Errorf("the game answered %q", answer)
+		}
+		return nil
+	})
+	return msg, err
+}
+
 // BlockPlayer removes a connected player and refuses them for d, or until
 // unblocked if d is 0. It returns their client ID.
 func (s *Server) BlockPlayer(slot int, name, by, reason string, d time.Duration) (hash string, err error) {
@@ -954,8 +988,9 @@ func (s *Server) Say(text string) error {
 // ---- linking accounts to clients ----
 
 const (
-	linkCommand = "!link"
-	linkTTL     = 10 * time.Minute
+	linkCommand  = "!link"
+	linkTTL      = 10 * time.Minute
+	awardCommand = "!award"
 )
 
 // NewLinkCode returns a one-time code that the account's owner types in the
@@ -984,8 +1019,78 @@ func redactCode(text string) string {
 	return text
 }
 
+// awardChat answers "!award [PLAYER] [map]". Without a player it is for the
+// speaker, whose client must be linked to an account with the permission.
+func (s *Server) awardChat(speaker, rest string) (string, error) {
+	hash, err := s.idByName(speaker)
+	if err != nil {
+		return "", err
+	}
+	u, err := s.st.UserByClient(hash)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return "", err
+	}
+	if u == nil || !u.Can(store.PermGrant) {
+		return "", errors.New("your game isn't linked to an account that may give award weapons")
+	}
+	players := s.Players()
+	keep := false
+	whole := func(p PlayerInfo) bool { return strings.EqualFold(p.Name, rest) }
+	f := strings.Fields(rest)
+	if len(f) > 0 && strings.EqualFold(f[len(f)-1], "map") && !slices.ContainsFunc(players, whole) {
+		keep = true
+		rest = strings.Join(f[:len(f)-1], " ")
+	}
+	if rest == "" {
+		rest = speaker
+	}
+	hit := matchPlayers(players, rest)
+	if len(hit) != 1 {
+		return "", fmt.Errorf("%d players match %q", len(hit), rest)
+	}
+	msg, err := s.Award(hit[0].Slot, hit[0].Name, keep)
+	if err == nil {
+		s.st.AddAudit(u.Name, AwardWord(keep), hit[0].Name, "typed in game chat")
+	}
+	return msg, err
+}
+
+// AwardWord names the action in the admin history.
+func AwardWord(keep bool) string {
+	if keep {
+		return "give award weapon until the map ends"
+	}
+	return "give award weapon for one life"
+}
+
+// matchPlayers finds players by their name, or else by a part of it.
+func matchPlayers(players []PlayerInfo, name string) []PlayerInfo {
+	var exact, part []PlayerInfo
+	for _, p := range players {
+		if strings.EqualFold(p.Name, name) {
+			exact = append(exact, p)
+		} else if name != "" && strings.Contains(strings.ToLower(p.Name), strings.ToLower(name)) {
+			part = append(part, p)
+		}
+	}
+	if len(exact) > 0 {
+		return exact
+	}
+	return part
+}
+
 func (s *Server) handleChat(ev rcon.Event) {
 	f := strings.Fields(ev.Text)
+	if len(f) > 0 && strings.EqualFold(f[0], awardCommand) {
+		reply, err := s.awardChat(ev.Name, strings.Join(f[1:], " "))
+		if err != nil {
+			reply = "No award weapon: " + err.Error() + "."
+		}
+		if err := s.Say(reply); err != nil {
+			log.Printf("award reply: %v", err)
+		}
+		return
+	}
 	if len(f) != 2 || !strings.EqualFold(f[0], linkCommand) {
 		return
 	}
@@ -1024,7 +1129,7 @@ func (s *Server) idByName(name string) (string, error) {
 		}
 	}
 	if len(hit) != 1 {
-		return "", errors.New("your name must be unique on the server while linking")
+		return "", errors.New("your name must be unique on the server")
 	}
 	if !hit[0].IDOK {
 		return "", ErrSharedID

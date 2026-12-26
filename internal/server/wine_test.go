@@ -90,6 +90,9 @@ func TestPluginUnderWine(t *testing.T) {
 	if m, _, err := s.LiveMap(true); err != nil || len(m.Posts) != 1 || len(m.Units) != 1 || m.Units[0].Z != -4 {
 		t.Fatalf("%+v %v", m, err)
 	}
+	if msg, err := s.Award(1, "KJC_Obi-Wan", true); err != nil || !strings.Contains(msg, "as soon as") {
+		t.Fatal(msg, err)
+	}
 	if _, err := os.Stat(dir + "/wine.new"); err == nil {
 		t.Fatal("the Wine folder was not finished")
 	}

@@ -88,7 +88,7 @@ func init() {
 		{"block", "PLAYER|CLIENT-ID [REASON]", "refuse a player until unblocked", 1, onPlayer("block", false)},
 		{"unblock", "PLAYER|CLIENT-ID", "lift a block or timeout", 1, unblock},
 		{"blocks", "", "blocks and timeouts", 0, table("GET", "/api/blocks", "name hash until by reason")},
-		{"grant", "PLAYER hero|elite-rifle", "not available yet", 2, grant},
+		{"award", "PLAYER [map]", "give the award weapon of their class, for one life or until the map ends", 1, award},
 		{"say", "TEXT", "send a server message", 1, func(c *client, a []string) error {
 			return c.do("POST", "/api/message", obj{"text": strings.Join(a, " ")})
 		}},
@@ -1058,12 +1058,24 @@ func duration(s string) (int64, error) {
 	return int64(d.Seconds()), nil
 }
 
-func grant(c *client, a []string) error {
+func award(c *client, a []string) error {
+	if len(a) > 1 && a[1] != "map" {
+		return fmt.Errorf("unknown argument %q; put a name with spaces in quotes", a[1])
+	}
 	p, err := c.findPlayer(a[0])
 	if err != nil {
 		return err
 	}
-	return c.do("POST", fmt.Sprintf("/api/players/%d/grant", p.Slot), obj{"name": p.Name, "item": a[1]})
+	var v obj
+	in := obj{"name": p.Name, "item": "award-weapon", "keep": len(a) > 1}
+	if err := c.call("POST", fmt.Sprintf("/api/players/%d/grant", p.Slot), in, &v); err != nil {
+		return err
+	}
+	if c.json {
+		return printJSON(v)
+	}
+	fmt.Println(clean(fmt.Sprint(v["message"])))
+	return nil
 }
 
 func unblock(c *client, a []string) error {

@@ -786,7 +786,8 @@ type playerAction struct {
 	Name    string `json:"name"`
 	Reason  string `json:"reason"`
 	Seconds int64  `json:"seconds"` // for block: 0 means until unblocked
-	Item    string `json:"item"`    // for grant: hero or elite-rifle
+	Item    string `json:"item"`    // for grant: hero or award-weapon
+	Keep    bool   `json:"keep"`    // for award-weapon: until the map ends
 }
 
 func (p playerAction) duration() (time.Duration, error) {
@@ -865,10 +866,23 @@ func (a *API) unblock(c *ctx) (any, error) {
 	return a.finish(c, a.Store.Unblock(h), "unblock", h, "")
 }
 
-// grant stays closed until it is known whether the game can do it (see
-// "Risks to test before building" in the specification).
-func (a *API) grant(*ctx) (any, error) {
-	return nil, httpError{501, "granting heroes and elite rifles is not available yet: it has to be tried on the real game first"}
+func (a *API) grant(c *ctx) (any, error) {
+	slot, in, err := target(c)
+	if err != nil {
+		return nil, err
+	}
+	switch in.Item {
+	case "award-weapon":
+		msg, err := a.Server.Award(slot, in.Name, in.Keep)
+		if err != nil {
+			return nil, err
+		}
+		a.audit(c, server.AwardWord(in.Keep), in.Name, in.Reason)
+		return map[string]any{"ok": true, "message": msg}, nil
+	case "hero": // until it is known whether the game can do it
+		return nil, httpError{501, "granting heroes is not available yet: it has to be tried on the real game first"}
+	}
+	return nil, bad("the item must be award-weapon or hero")
 }
 
 func (a *API) message(c *ctx) (any, error) {

@@ -154,7 +154,8 @@ func TestModerationAndRestore(t *testing.T) {
 	if s := r.want(200, tok, "GET", "/api/audit", ""); !strings.Contains(s, "spam") || !strings.Contains(s, "timeout 1m0s") {
 		t.Fatal(s)
 	}
-	r.want(501, tok, "POST", "/api/players/1/grant", `{}`)
+	r.want(501, tok, "POST", "/api/players/1/grant", `{"item":"hero"}`)
+	r.want(400, tok, "POST", "/api/players/1/grant", `{}`)
 	r.want(400, tok, "PUT", "/api/settings", `{"tick_rate":0}`)
 	r.want(200, tok, "PUT", "/api/settings", `{"name":"Before"}`)
 	var f struct{ File string }
