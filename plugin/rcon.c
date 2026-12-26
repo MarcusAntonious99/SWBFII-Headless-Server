@@ -112,7 +112,7 @@ static void execute(const char *command, char *out)
     } else if (strncmp(command, "/award ", 7) == 0) { /* ours */
         game_award(atoi(command + 7), strstr(command, " map") != NULL, out);
     } else if (strncmp(command, "/hero ", 6) == 0) { /* ours */
-        game_hero(atoi(command + 6), strstr(command, " now") != NULL, out);
+        game_hero(atoi(command + 6), out);
     } else if (strcmp(command, "/totals") == 0) { /* ours */
         game_totals(out, RESPONSE_MAX);
     } else if (strncmp(command, "/livemap", 8) == 0) { /* ours too */

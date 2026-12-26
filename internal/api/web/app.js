@@ -367,7 +367,9 @@ async function playersPage() {
           small("Kick", () => openDialog(`Kick ${p.name}?`, "They can rejoin right away.", [reason()], "Kick", send(p, "kick", "Kicked"))), " "],
         can("players.grant") && [small("Award weapon", () => openDialog(`Give ${p.name} an award weapon?`, "They get the one that fits their class.",
           [field("How long", h("select", { name: "keep" }, h("option", { value: "" }, "For one life"), h("option", { value: "1" }, "Until the map ends")))],
-          "Give", (v) => act("POST", `/players/${p.slot}/grant`, { name: p.name, item: "award-weapon", keep: !!v.keep }))), " "],
+          "Give", (v) => act("POST", `/players/${p.slot}/grant`, { name: p.name, item: "award-weapon", keep: !!v.keep }))), " ",
+          small("Hero", () => openDialog(`Offer ${p.name} the hero of their side?`, "They have 30 seconds to accept.", [], "Offer",
+            () => act("POST", `/players/${p.slot}/grant`, { name: p.name, item: "hero" }))), " "],
         can("players.block") && p.id_ok && [
           small("Timeout", () => openDialog(`Time out ${p.name}?`, "They are removed and can't rejoin until it ends.",
             [field("For", h("select", { name: "seconds" }, durations.map(([v, t]) => h("option", { value: v }, t)))), reason()], "Time out", send(p, "block", "Timed out"))), " ",

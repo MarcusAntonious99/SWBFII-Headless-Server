@@ -871,18 +871,22 @@ func (a *API) grant(c *ctx) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	var msg, word string
 	switch in.Item {
 	case "award-weapon":
-		msg, err := a.Server.Award(slot, in.Name, in.Keep)
-		if err != nil {
-			return nil, err
-		}
-		a.audit(c, server.AwardWord(in.Keep), in.Name, in.Reason)
-		return map[string]any{"ok": true, "message": msg}, nil
-	case "hero": // until it is known whether the game can do it
-		return nil, httpError{501, "granting heroes is not available yet: it has to be tried on the real game first"}
+		word = server.AwardWord(in.Keep)
+		msg, err = a.Server.Award(slot, in.Name, in.Keep)
+	case "hero":
+		word = server.HeroWord
+		msg, err = a.Server.OfferHero(slot, in.Name)
+	default:
+		err = bad("the item must be award-weapon or hero")
 	}
-	return nil, bad("the item must be award-weapon or hero")
+	if err != nil {
+		return nil, err
+	}
+	a.audit(c, word, in.Name, in.Reason)
+	return map[string]any{"ok": true, "message": msg}, nil
 }
 
 func (a *API) message(c *ctx) (any, error) {

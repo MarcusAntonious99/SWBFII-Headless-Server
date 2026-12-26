@@ -4,6 +4,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -906,6 +907,32 @@ func (s *Server) Award(slot int, name string, keep bool) (msg string, err error)
 	return msg, err
 }
 
+// OfferHero offers a player the hero of their side, as the game itself does to
+// its best players. It returns what happened, for people to read.
+func (s *Server) OfferHero(slot int, name string) (msg string, err error) {
+	err = s.onPlayer(slot, name, func(rc *rcon.Client, p PlayerInfo) error {
+		answer, err := rc.Command(fmt.Sprintf("hero %d", slot))
+		if err != nil {
+			return err
+		}
+		switch strings.TrimSpace(answer) {
+		case "offered":
+			msg = name + " can now become the hero of their side, and has 30 seconds to accept."
+			return nil
+		case "gone":
+			return ErrGone
+		case "off":
+			return errors.New("heroes are switched off in the server settings")
+		case "none":
+			return fmt.Errorf("%s's side has no hero on this map", name)
+		case "taken":
+			return fmt.Errorf("%s's side already has a hero, or somebody is being asked", name)
+		}
+		return fmt.Errorf("the game answered %q", answer)
+	})
+	return msg, err
+}
+
 // BlockPlayer removes a connected player and refuses them for d, or until
 // unblocked if d is 0. It returns their client ID.
 func (s *Server) BlockPlayer(slot int, name, by, reason string, d time.Duration) (hash string, err error) {
@@ -991,6 +1018,7 @@ const (
 	linkCommand  = "!link"
 	linkTTL      = 10 * time.Minute
 	awardCommand = "!award"
+	heroCommand  = "!hero"
 )
 
 // NewLinkCode returns a one-time code that the account's owner types in the
@@ -1019,19 +1047,45 @@ func redactCode(text string) string {
 	return text
 }
 
-// awardChat answers "!award [PLAYER] [map]". Without a player it is for the
-// speaker, whose client must be linked to an account with the permission.
-func (s *Server) awardChat(speaker, rest string) (string, error) {
+// giver finds the account of somebody who types a gift command. Their client
+// must be linked to one with the permission.
+func (s *Server) giver(speaker string) (*store.User, error) {
 	hash, err := s.idByName(speaker)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	u, err := s.st.UserByClient(hash)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
-		return "", err
+		return nil, err
 	}
 	if u == nil || !u.Can(store.PermGrant) {
-		return "", errors.New("your game isn't linked to an account that may give award weapons")
+		return nil, errors.New("your game isn't linked to an account that may do this")
+	}
+	return u, nil
+}
+
+// heroChat answers "!hero [PLAYER]". Without a player it is for the speaker.
+func (s *Server) heroChat(speaker, name string) (string, error) {
+	u, err := s.giver(speaker)
+	if err != nil {
+		return "", err
+	}
+	p, err := onePlayer(s.Players(), cmp.Or(name, speaker))
+	if err != nil {
+		return "", err
+	}
+	msg, err := s.OfferHero(p.Slot, p.Name)
+	if err == nil {
+		s.st.AddAudit(u.Name, HeroWord, p.Name, "typed in game chat")
+	}
+	return msg, err
+}
+
+// awardChat answers "!award [PLAYER] [map]", likewise.
+func (s *Server) awardChat(speaker, rest string) (string, error) {
+	u, err := s.giver(speaker)
+	if err != nil {
+		return "", err
 	}
 	players := s.Players()
 	keep := false
@@ -1041,19 +1095,19 @@ func (s *Server) awardChat(speaker, rest string) (string, error) {
 		keep = true
 		rest = strings.Join(f[:len(f)-1], " ")
 	}
-	if rest == "" {
-		rest = speaker
+	p, err := onePlayer(players, cmp.Or(rest, speaker))
+	if err != nil {
+		return "", err
 	}
-	hit := matchPlayers(players, rest)
-	if len(hit) != 1 {
-		return "", fmt.Errorf("%d players match %q", len(hit), rest)
-	}
-	msg, err := s.Award(hit[0].Slot, hit[0].Name, keep)
+	msg, err := s.Award(p.Slot, p.Name, keep)
 	if err == nil {
-		s.st.AddAudit(u.Name, AwardWord(keep), hit[0].Name, "typed in game chat")
+		s.st.AddAudit(u.Name, AwardWord(keep), p.Name, "typed in game chat")
 	}
 	return msg, err
 }
+
+// HeroWord names an offer in the admin history.
+const HeroWord = "offer hero"
 
 // AwardWord names the action in the admin history.
 func AwardWord(keep bool) string {
@@ -1063,31 +1117,39 @@ func AwardWord(keep bool) string {
 	return "give award weapon for one life"
 }
 
-// matchPlayers finds players by their name, or else by a part of it.
-func matchPlayers(players []PlayerInfo, name string) []PlayerInfo {
+// onePlayer finds a player by their name, or else by a part of it.
+func onePlayer(players []PlayerInfo, name string) (PlayerInfo, error) {
 	var exact, part []PlayerInfo
 	for _, p := range players {
 		if strings.EqualFold(p.Name, name) {
 			exact = append(exact, p)
-		} else if name != "" && strings.Contains(strings.ToLower(p.Name), strings.ToLower(name)) {
+		} else if strings.Contains(strings.ToLower(p.Name), strings.ToLower(name)) {
 			part = append(part, p)
 		}
 	}
+	hit := part
 	if len(exact) > 0 {
-		return exact
+		hit = exact
 	}
-	return part
+	if len(hit) != 1 {
+		return PlayerInfo{}, fmt.Errorf("%d players match %q", len(hit), name)
+	}
+	return hit[0], nil
 }
 
 func (s *Server) handleChat(ev rcon.Event) {
 	f := strings.Fields(ev.Text)
-	if len(f) > 0 && strings.EqualFold(f[0], awardCommand) {
-		reply, err := s.awardChat(ev.Name, strings.Join(f[1:], " "))
+	if len(f) > 0 && (strings.EqualFold(f[0], awardCommand) || strings.EqualFold(f[0], heroCommand)) {
+		do, sorry := s.awardChat, "No award weapon: "
+		if strings.EqualFold(f[0], heroCommand) {
+			do, sorry = s.heroChat, "No hero: "
+		}
+		reply, err := do(ev.Name, strings.Join(f[1:], " "))
 		if err != nil {
-			reply = "No award weapon: " + err.Error() + "."
+			reply = sorry + err.Error() + "."
 		}
 		if err := s.Say(reply); err != nil {
-			log.Printf("award reply: %v", err)
+			log.Printf("chat command reply: %v", err)
 		}
 		return
 	}

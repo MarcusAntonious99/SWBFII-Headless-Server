@@ -4,6 +4,7 @@ import (
 	"errors"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -393,5 +394,24 @@ func TestAwardFromChat(t *testing.T) {
 		if msg, err := r.awardChat(c.speaker, c.text); msg != c.want || (err == nil) != (c.want != "") {
 			t.Errorf("%q: %q %v", c.text, msg, err)
 		}
+	}
+}
+
+func TestHeroFromChat(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, nil)
+	_, err := r.st.CreateFirstAdmin("mark", "password1")
+	r.ok(err)
+	r.ok(r.st.Link("mark", sim.Hash("m")))
+	r.g.Join("Mark", sim.Hash("m"), "Rep")
+	r.g.Join("Rex", sim.Hash("a"), "CIS")
+	r.tick()
+	for _, name := range []string{"", "re"} {
+		if msg, err := r.heroChat("Mark", name); err != nil || !strings.Contains(msg, "30 seconds") {
+			t.Errorf("%q: %q %v", name, msg, err)
+		}
+	}
+	if _, err := r.heroChat("Rex", ""); err == nil {
+		t.Error("offered without permission")
 	}
 }

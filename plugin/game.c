@@ -406,8 +406,6 @@ void game_award_step(void)
 #define HERO_OFFERED_AT 0x01E64390 /* DWORD, in STEPS; 0 when no offer is running */
 #define HERO_ENDED_AT 0x01E6436C   /* DWORD, in STEPS; 0 if there was none yet */
 #define HERO_REFUSED 0x01ECF09C    /* BYTE, one every 0x208 bytes per player */
-#define SET_POST 0x004524D0        /* thiscall(character, post) */
-#define CHANGE_CLASS 0x004516C0    /* thiscall(character, class number) */
 #define PER_SIDE(type, va) ((volatile type *)VA(va))
 
 static struct {
@@ -415,18 +413,17 @@ static struct {
     int player;
 } heroes[3];
 
-/* The number of the side's hero class, or -1. */
-static int hero_class(int side)
+static int has_hero_class(int side)
 {
     const BYTE *team = (*(BYTE **const *)VA(TEAMS))[side];
     if (!team || FIELD(int, team, 0x4C) < 1)
-        return -1;
+        return 0;
     for (int i = 0; i < FIELD(int, team, 0x48); i++) {
         const BYTE *class = FIELD(const BYTE *const *, team, 0x50)[i];
         if (class && FIELD(BYTE, class, 0x328) & 2)
-            return i;
+            return 1;
     }
-    return -1;
+    return 0;
 }
 
 static void clear_hero(int side)
@@ -436,7 +433,7 @@ static void clear_hero(int side)
     PER_SIDE(DWORD, HERO_OFFERED_AT)[side] = 0;
 }
 
-void game_hero(int slot, int at_once, char *out)
+void game_hero(int slot, char *out)
 {
     int i = slot - 1;
     BYTE *c = character(i);
@@ -448,8 +445,8 @@ void game_hero(int slot, int at_once, char *out)
         strcpy(out, "off");
         return;
     }
-    int side = FIELD(int, c, 0x134), class = side == 1 || side == 2 ? hero_class(side) : -1;
-    if (class < 0) {
+    int side = FIELD(int, c, 0x134);
+    if ((side != 1 && side != 2) || !has_hero_class(side)) {
         strcpy(out, "none");
         return;
     }
@@ -457,38 +454,16 @@ void game_hero(int slot, int at_once, char *out)
         strcpy(out, "taken"); /* has a hero, or somebody is being asked */
         return;
     }
-    if (at_once && !living_soldier(c)) {
-        strcpy(out, "dead");
-        return;
-    }
-    if (at_once && (FIELD(DWORD, c, 0x14C) || FIELD(DWORD, c, 0x150))) {
-        strcpy(out, "vehicle");
-        return;
-    }
 
     BYTE was_unlocked = PER_SIDE(BYTE, HERO_UNLOCKED)[side];
     PER_SIDE(BYTE, HERO_UNLOCKED)[side] = 1;
     ((BYTE *)VA(HERO_REFUSED))[i * 0x208] = 0;
     PER_SIDE(int, HERO_OFFERED_TO)[side] = i;
-    PER_SIDE(DWORD, HERO_OFFERED_AT)[side] = at_once ? 0 : *(const volatile DWORD *)VA(STEPS);
-    if (at_once) {
-        typedef void(__attribute__((thiscall)) * set_post)(void *character, void *post);
-        typedef void(__attribute__((thiscall)) * change_class)(void *character, int class);
-        PER_SIDE(int, HERO_PLAYER)[side] = i; /* or the game makes it class 0 */
-        /* Where they spawned may be the enemy's by now, which would kill them. */
-        ((set_post)VA(SET_POST))(c, NULL);
-        ((change_class)VA(CHANGE_CLASS))(c, class);
-        if (!living_soldier(c) || !FIELD(BYTE, c, 0x165)) {
-            clear_hero(side);
-            PER_SIDE(BYTE, HERO_UNLOCKED)[side] = was_unlocked;
-            strcpy(out, "failed");
-            return;
-        }
-    }
+    PER_SIDE(DWORD, HERO_OFFERED_AT)[side] = *(const volatile DWORD *)VA(STEPS);
     heroes[side].active = 1;
     heroes[side].was_unlocked = was_unlocked;
     heroes[side].player = i;
-    strcpy(out, at_once ? "given" : "offered");
+    strcpy(out, "offered");
 }
 
 void game_hero_step(void)
