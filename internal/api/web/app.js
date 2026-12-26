@@ -224,7 +224,24 @@ async function overview() {
 // The live map keeps its bounds, so that it doesn't jump as units move about.
 let bounds = null;
 let markers = localStorage.getItem("markers") !== "off";
-const sideColor = (t) => ["var(--muted)", "var(--side1)", "var(--side2)"][t] || "var(--natives)";
+// Colors belong to the faction, so that it looks the same on every map. The
+// second value stands for the default in the color dialog, which needs a number.
+const factions = {
+  Rebels: ["var(--side2)", "#c03a2b"], Empire: ["var(--side1)", "#1668b8"],
+  Republic: ["var(--side1)", "#1668b8"], CIS: ["var(--side2)", "#c03a2b"], Neutral: ["var(--muted)", "#5a6a73"],
+};
+
+async function colorDialog() {
+  let now;
+  try { now = await api("GET", "/livemap/colors"); } catch (e) { return toast(e.message, true); }
+  const shown = (f) => now[f.toLowerCase()] || factions[f][1];
+  const save = (colors) => act("PUT", "/livemap/colors", colors, "Colors saved");
+  const names = Object.keys(factions);
+  openDialog("Team colors", "Everybody sees these on the live map.",
+    [...names.map((f) => field(f, h("input", { type: "color", name: f, value: shown(f) }))),
+      btn("Use the defaults", () => { dialog.close(); save(Object.fromEntries(names.map((f) => [f.toLowerCase(), ""]))); })],
+    "Save", (v) => save(Object.fromEntries(names.filter((f) => v[f] !== shown(f)).map((f) => [f.toLowerCase(), v[f]]))));
+}
 
 function svg(tag, props, ...children) {
   const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
@@ -239,7 +256,8 @@ async function liveMapPage() {
   header(s);
   const toggle = can("maps.positions") && h("label", { class: "check" }, h("input", { type: "checkbox", checked: markers,
     onchange: (e) => { markers = e.target.checked; localStorage.setItem("markers", markers ? "on" : "off"); e.target.blur(); draw(); } }), "Show players and bots");
-  const instead = (text) => section("Live map", toggle, h("p", { class: "muted" }, text));
+  const tools = [toggle, can("maps.colors") && btn("Team colors", colorDialog)];
+  const instead = (text) => section("Live map", tools, h("p", { class: "muted" }, text));
   if (s.state !== "running") return instead("The game server is not running.");
   let m;
   try { m = await api("GET", "/livemap" + (units ? "?units" : "")); } catch (e) { return instead(e.message); }
@@ -250,11 +268,12 @@ async function liveMapPage() {
     b.z0 = Math.min(b.z0, p.z); b.z1 = Math.max(b.z1, p.z);
   }
   const side = (t) => t === 0 ? "Neutral" : m.teams[t] || `Team ${t}`;
+  const sideColor = (t) => m.colors[side(t).toLowerCase()] || factions[side(t)]?.[0] || ["", "var(--side1)", "var(--side2)"][t] || "var(--natives)";
   const held = [1, 2, 0].map((t) => [t, m.posts.filter((p) => p.team === t).length]).filter(([t, n]) => t || n);
   const legend = h("div", { class: "row legend" }, held.map(([t, n]) =>
     h("span", {}, h("i", { style: `background:${sideColor(t)}` }), side(t) + (m.posts.length ? `: ${n} ${n === 1 ? "post" : "posts"}` : ""))),
     units && h("span", { class: "muted" }, "Players are ringed dots, bots plain dots, vehicles squares."));
-  if (b.x0 > b.x1) return section("Live map: " + m.name, toggle, h("p", { class: "muted" }, units ? "Nobody is on the map yet." : "This map has no command posts."));
+  if (b.x0 > b.x1) return section("Live map: " + m.name, tools, h("p", { class: "muted" }, units ? "Nobody is on the map yet." : "This map has no command posts."));
   // Everything is drawn on a square 1000 units wide, whatever the map's size.
   let size = Math.max(b.x1 - b.x0, b.z1 - b.z0, 50) * 1.15, midX = (b.x0 + b.x1) / 2, midZ = (b.z0 + b.z1) / 2;
   if (m.picture?.half) [size, midX, midZ] = [2 * m.picture.half, m.picture.x, m.picture.z];
@@ -280,7 +299,7 @@ async function liveMapPage() {
     g.append(u.vehicle ? svg("rect", { x: -9, y: -9, width: 18, height: 18, fill: c, stroke: "var(--bg)", "stroke-width": 2 }) : svg("circle", { r: 8, fill: c, stroke: "var(--bg)", "stroke-width": 2 }));
     picture.append(g);
   }
-  return section("Live map: " + m.name, toggle, legend, picture);
+  return section("Live map: " + m.name, tools, legend, picture);
 }
 
 let filter = "";

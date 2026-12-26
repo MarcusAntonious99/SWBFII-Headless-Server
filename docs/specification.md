@@ -1,12 +1,13 @@
 # SWBF II (2005) Dedicated Server: Specification
 
-Draft v0.3 · December 25, 2026
+Draft v0.4 · December 26, 2026
 
 Changes since v0.1:
 
 - Default permissions: five toggles added, for kick and swap team, server messages, rotation presets, logs and admin history, and backups.
 - GAM-2: two settings added, the number of players needed to start and whether matches go on when everyone has left.
 - INT-5, INT-6: a live map tab with command posts, and with player and bot positions behind a permission of their own.
+- INT-7: team colors on the live map, set for everyone by accounts with a permission of their own.
 - MAP-7: when loop is off, the last map repeats.
 - MAP-10: voting for the next map, as a stretch goal.
 
@@ -68,6 +69,7 @@ The web GUI and the terminal tool (working name `swbfctl`) are both clients of t
 | INT-4 | The web GUI shall show live status, players and current map. | M |
 | INT-5 | The web GUI shall have a live map tab that shows the map being played, its command posts and the team that holds each. | S |
 | INT-6 | The live map shall be able to mark where players and bots are. The marks can be switched on and off by any account with the permission for them. | S |
+| INT-7 | An admin shall be able to choose the live map's colors for the Rebels, Empire, Republic, CIS and neutral posts, for everyone, and to go back to the defaults. This is a permission that other accounts can be given. | S |
 
 ## Accounts and permissions
 
@@ -90,6 +92,7 @@ The web GUI and the terminal tool (working name `swbfctl`) are both clients of t
 | See map list | On | On |
 | Display current map, with the live map and its command posts | On | On |
 | See player and bot positions on the live map | On | Off |
+| Change the live map's team colors | On | Off |
 | Display leaderboard | On | On |
 | Display stored user stats (own) | On | On |
 | Display stored user stats (others) | On | Off |

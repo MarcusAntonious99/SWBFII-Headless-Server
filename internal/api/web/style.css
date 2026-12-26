@@ -65,6 +65,7 @@ button.danger { color: var(--bad); }
 button.small { padding: .15rem .5rem; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 input:not([type=checkbox]), select { padding: .4rem .6rem; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); min-width: 0; }
+input[type=color] { width: 100%; height: 2.25rem; padding: .2rem; }
 input[type=checkbox] { width: 1.05rem; height: 1.05rem; accent-color: var(--accent); }
 form.stack { display: grid; gap: .75rem; }
 form.stack label, .field { display: grid; gap: .25rem; }

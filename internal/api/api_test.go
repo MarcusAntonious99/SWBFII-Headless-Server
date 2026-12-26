@@ -99,6 +99,13 @@ func TestEveryRouteChecksItsPermission(t *testing.T) {
 	r.want(200, admin, "PUT", "/api/users/joe/perms/maps.current", `{"allowed":true}`)
 	r.want(403, joe, "GET", "/api/livemap?units", "")
 	r.want(200, admin, "PUT", "/api/users/joe/perms/maps.current", `{"allowed":false}`)
+	r.want(200, admin, "PUT", "/api/users/joe/perms/maps.colors", `{"allowed":true}`)
+	r.want(400, joe, "PUT", "/api/livemap/colors", `{"cis":"red"}`)
+	r.want(200, joe, "PUT", "/api/livemap/colors", `{"cis":"#FF8800","empire":"#112233"}`)
+	r.want(200, joe, "PUT", "/api/livemap/colors", `{"empire":""}`)
+	if s := r.want(200, admin, "GET", "/api/livemap/colors", ""); !strings.Contains(s, `"empire":"","republic":"","cis":"#ff8800"`) {
+		t.Fatal(s)
+	}
 	r.want(200, admin, "PUT", "/api/users/joe/perms/stats.own", `{"allowed":true}`)
 	r.want(200, joe, "GET", "/api/stats", "")
 	r.want(403, joe, "GET", "/api/stats?account=mark", "")

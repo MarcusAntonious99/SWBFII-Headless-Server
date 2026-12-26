@@ -53,6 +53,7 @@ func init() {
 
 		{"status", "", "server state, current and next map", 0, status},
 		{"livemap", "[units]", "command posts and who holds them; with units, players and bots too", 0, liveMap},
+		{"livemap colors", "[TEAM=#RRGGBB...]", "show or change the live map's colors; TEAM= goes back to the default", 0, mapColors},
 		{"leaderboard", "", "kills, deaths and score of this match", 0, table("GET", "/api/leaderboard", "name team score kills deaths kd")},
 		{"stats", "[ACCOUNT | --all]", "stored totals, your own by default", 0, stats},
 		{"stats export", "csv|json", "print everybody's totals", 1, func(c *client, a []string) error {
@@ -756,6 +757,32 @@ func liveMap(c *client, a []string) error {
 		fmt.Fprintf(t, "%s\t%s\t%d\t%d\n", what, clean(team(u.Team)), u.X, u.Z)
 	}
 	return t.Flush()
+}
+
+func mapColors(c *client, a []string) error {
+	const path = "/api/livemap/colors"
+	if len(a) == 0 {
+		var v obj
+		if err := c.call("GET", path, nil, &v); err != nil {
+			return err
+		}
+		if c.json {
+			return printJSON(v)
+		}
+		for _, k := range []string{"rebels", "empire", "republic", "cis", "neutral"} {
+			fmt.Printf("%-9s %s\n", k, cmp.Or(clean(fmt.Sprint(v[k])), "default"))
+		}
+		return nil
+	}
+	in := obj{}
+	for _, kv := range a {
+		k, v, ok := strings.Cut(kv, "=")
+		if !ok {
+			return fmt.Errorf("%q should look like empire=#1668b8", kv)
+		}
+		in[strings.ToLower(k)] = v
+	}
+	return c.do("PUT", path, in)
 }
 
 func status(c *client, _ []string) error {

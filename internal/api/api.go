@@ -15,6 +15,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -101,6 +102,8 @@ func (a *API) routes() []route {
 		{"GET /api/status", loggedIn, a.status},
 		{"GET /api/leaderboard", store.PermLeaderboard, a.leaderboard},
 		{"GET /api/livemap", store.PermMapCurrent, a.liveMap},
+		{"GET /api/livemap/colors", store.PermMapCurrent, func(*ctx) (any, error) { return a.mapColors() }},
+		{"PUT /api/livemap/colors", store.PermMapColors, a.setMapColors},
 		{"GET /api/livemap/picture", store.PermMapCurrent, a.mapPicture},
 		{"GET /api/maps", store.PermMapsView, a.maps},
 		{"GET /api/rotation", store.PermMapsView, a.rotation},
@@ -480,6 +483,44 @@ type liveMapView struct {
 	Map     string        `json:"map"`
 	Name    string        `json:"name"`
 	Picture *maps.Picture `json:"picture"` // what it covers; null without one
+	Colors  mapColors     `json:"colors"`
+}
+
+// mapColors holds the live map's colors as #rrggbb. An empty one stands for
+// the web GUI's own, which also suits its dark look.
+type mapColors struct {
+	Rebels   string `json:"rebels"`
+	Empire   string `json:"empire"`
+	Republic string `json:"republic"`
+	CIS      string `json:"cis"`
+	Neutral  string `json:"neutral"`
+}
+
+func (a *API) mapColors() (mapColors, error) {
+	var m mapColors
+	_, err := a.Store.GetJSON("map_colors", &m)
+	return m, err
+}
+
+var colorRE = regexp.MustCompile(`^(#[0-9a-f]{6})?$`)
+
+func (a *API) setMapColors(c *ctx) (any, error) {
+	// Start from the current colors, so a client can send just the changes.
+	m, err := a.mapColors()
+	if err != nil {
+		return nil, err
+	}
+	d := json.NewDecoder(c.r.Body)
+	d.DisallowUnknownFields()
+	if err := d.Decode(&m); err != nil {
+		return nil, bad("could not read the colors: %v", err)
+	}
+	for _, v := range []*string{&m.Rebels, &m.Empire, &m.Republic, &m.CIS, &m.Neutral} {
+		if *v = strings.ToLower(*v); !colorRE.MatchString(*v) {
+			return nil, bad("%q is not a color: use one like #1668b8, or nothing for the default", *v)
+		}
+	}
+	return a.finish(c, a.Store.PutJSON("map_colors", m), "change live map colors", "", "")
 }
 
 func (a *API) liveMap(c *ctx) (any, error) {
@@ -491,7 +532,11 @@ func (a *API) liveMap(c *ctx) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return liveMapView{m, code, describe(code), a.Server.MapPicture(code)}, nil
+	colors, err := a.mapColors()
+	if err != nil {
+		return nil, err
+	}
+	return liveMapView{m, code, describe(code), a.Server.MapPicture(code), colors}, nil
 }
 
 // mapPicture sends the picture of the map being played, which the caller names
