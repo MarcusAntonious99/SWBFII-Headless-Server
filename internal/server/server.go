@@ -80,7 +80,10 @@ type Server struct {
 
 	lifeMu sync.Mutex // serialises start and stop
 	opMu   sync.Mutex // serialises multi-step RCON work
-	mu     sync.Mutex // guards everything below; never held during I/O with the game
+
+	removing map[string]time.Time // blocked players' last removal; guarded by opMu
+
+	mu sync.Mutex // guards everything below; never held during I/O with the game
 
 	rot       rotation.State
 	settings  Settings
@@ -119,7 +122,7 @@ func New(cfg Config) (*Server, error) {
 	def(&cfg.HangTimeout, 45*time.Second)
 	def(&cfg.LoadTimeout, 8*time.Minute) // a map change with players took 2.5 minutes on a laptop
 	def(&cfg.RestartDelay, 5*time.Second)
-	s := &Server{cfg: cfg, st: cfg.Store, state: Stopped, codes: map[string]linkCode{}}
+	s := &Server{cfg: cfg, st: cfg.Store, state: Stopped, codes: map[string]linkCode{}, removing: map[string]time.Time{}}
 	s.RescanMaps()
 	return s, s.Reload()
 }
@@ -905,7 +908,12 @@ func (s *Server) enforceBlocks(rc *rcon.Client, players []rcon.Player) error {
 	for _, p := range players {
 		for _, b := range blocks {
 			if b.Hash == p.Hash {
-				log.Printf("removing %s, blocked by %s", p.Name, b.By)
+				// The game ignores this while the player is loading, so it is
+				// repeated until they are gone. Log only the first of them.
+				if time.Since(s.removing[b.Hash]) > 10*time.Second {
+					log.Printf("removing %s, blocked by %s", p.Name, b.By)
+				}
+				s.removing[b.Hash] = time.Now()
 				if err := boot(rc, p.Slot); err != nil {
 					return err
 				}
