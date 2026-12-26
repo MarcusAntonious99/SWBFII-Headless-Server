@@ -98,16 +98,108 @@ static void pump(void)
         rcon_pump();
 }
 
+/* ---- fast map loading ---- */
+
+/* The game reads its map files a few bytes at a time. Around every read it
+ * takes and releases semaphores, looks for window messages and asks for the
+ * foreground window. Under Wine each of these is a round trip to another
+ * process, which made a map load take minutes, and players time out after one.
+ * So ask for messages and the window less often while no match is played, and
+ * keep the semaphores' counts in here. */
+
+#define PEEK_MS 5
+#define FOREGROUND_MS 50
+
+/* 1 if the main thread may skip a call it last made at *last, while loading. */
+static int skip(DWORD *last, DWORD ms)
+{
+    DWORD now = GetTickCount();
+    if (GetCurrentThreadId() != main_thread || game_steps() > 0)
+        return 0;
+    if (now - *last < ms)
+        return 1;
+    *last = now;
+    return 0;
+}
+
 static BOOL WINAPI peek_a(MSG *m, HWND w, UINT lo, UINT hi, UINT remove)
 {
-    pump();
-    return real_peek_a(m, w, lo, hi, remove);
+    static DWORD last;
+    pump(); /* on every call, so the remote console is never held up */
+    return skip(&last, PEEK_MS) ? FALSE : real_peek_a(m, w, lo, hi, remove);
 }
 
 static BOOL WINAPI peek_w(MSG *m, HWND w, UINT lo, UINT hi, UINT remove)
 {
     pump();
     return real_peek_w(m, w, lo, hi, remove);
+}
+
+static HWND(WINAPI *real_foreground)(void);
+
+static HWND WINAPI foreground(void)
+{
+    static DWORD last;
+    static HWND w; /* main thread only */
+    if (GetCurrentThreadId() != main_thread)
+        return real_foreground();
+    if (!skip(&last, FOREGROUND_MS))
+        w = real_foreground();
+    return w;
+}
+
+/* The count goes below 0 by one for each thread that waits. Only then is the
+ * real semaphore used: it starts at 0 and gets one release per waiting thread,
+ * which it keeps if the thread is not there yet, so no wake-up is lost.
+ * The game has one place that waits, always without a timeout, and one that
+ * releases, always by 1. The handles go nowhere else but to CloseHandle. */
+static struct {
+    volatile LONG count;
+    LONG max; /* 0: not one of ours */
+} semaphores[16384]; /* by handle / 4 */
+
+static int semaphore_index(HANDLE h)
+{
+    UINT_PTR i = (UINT_PTR)h / 4;
+    return i < sizeof semaphores / sizeof *semaphores ? (int)i : 0; /* no handle is 0 */
+}
+
+static HANDLE WINAPI create_semaphore(SECURITY_ATTRIBUTES *sa, LONG count, LONG max, const char *name)
+{
+    HANDLE h = name ? NULL : CreateSemaphoreA(sa, 0, MAXLONG, NULL);
+    int i = semaphore_index(h);
+    if (!i || count < 0 || max < 1 || count > max) {
+        if (h)
+            CloseHandle(h);
+        h = CreateSemaphoreA(sa, count, max, name);
+        semaphores[semaphore_index(h)].max = 0;
+        return h;
+    }
+    semaphores[i].count = count; /* also resets a handle value used before */
+    semaphores[i].max = max;
+    return h;
+}
+
+static BOOL WINAPI release_semaphore(HANDLE h, LONG n, LONG *previous)
+{
+    int i = semaphore_index(h);
+    LONG c;
+    if (!semaphores[i].max)
+        return ReleaseSemaphore(h, n, previous);
+    do {
+        c = semaphores[i].count;
+        if (c >= semaphores[i].max)
+            return FALSE; /* full, as the real one answers */
+    } while (InterlockedCompareExchange(&semaphores[i].count, c + 1, c) != c);
+    return c < 0 ? ReleaseSemaphore(h, 1, NULL) : TRUE;
+}
+
+static DWORD WINAPI wait_semaphore(HANDLE h, DWORD ms)
+{
+    int i = semaphore_index(h);
+    if (semaphores[i].max && InterlockedDecrement(&semaphores[i].count) >= 0)
+        return WAIT_OBJECT_0;
+    return WaitForSingleObject(h, ms);
 }
 
 /* The game advertises the first private address of its own host name. On a
@@ -234,6 +326,11 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, void *reserved)
     real_peek_w = (void *)GetProcAddress(user, "PeekMessageW");
     hook_import("user32.dll", "PeekMessageA", peek_a);
     hook_import("user32.dll", "PeekMessageW", peek_w);
+    real_foreground = (void *)GetProcAddress(user, "GetForegroundWindow");
+    hook_import("user32.dll", "GetForegroundWindow", foreground);
+    hook_import("kernel32.dll", "CreateSemaphoreA", create_semaphore);
+    hook_import("kernel32.dll", "ReleaseSemaphore", release_semaphore);
+    hook_import("kernel32.dll", "WaitForSingleObject", wait_semaphore);
     rcon_start((unsigned short)atoi(v));
     CloseHandle(CreateThread(NULL, 0, watch, NULL, 0, NULL));
     return TRUE;
