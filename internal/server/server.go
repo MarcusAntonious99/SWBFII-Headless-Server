@@ -60,6 +60,7 @@ type match struct {
 	m       store.Match
 	ended   bool
 	players map[string]*matchPlayer
+	sides   map[string]int // which side, 1 or 2, a team is on
 }
 
 type matchPlayer struct {
@@ -116,7 +117,7 @@ func New(cfg Config) (*Server, error) {
 	def(&cfg.Poll, 2*time.Second)
 	def(&cfg.StartTimeout, 2*time.Minute)
 	def(&cfg.HangTimeout, 45*time.Second)
-	def(&cfg.LoadTimeout, 3*time.Minute)
+	def(&cfg.LoadTimeout, 8*time.Minute) // a map change with players took 2.5 minutes on a laptop
 	def(&cfg.RestartDelay, 5*time.Second)
 	s := &Server{cfg: cfg, st: cfg.Store, state: Stopped, codes: map[string]linkCode{}}
 	s.RescanMaps()
@@ -480,11 +481,12 @@ func (s *Server) trackMatch() {
 		s.rot.Started(st.CurrentMap)
 		s.saveRotation()
 		s.synced = ""
-		s.match = &match{m: store.Match{Map: st.CurrentMap, Started: time.Now()}, players: map[string]*matchPlayer{}}
+		s.match = &match{m: store.Match{Map: st.CurrentMap, Started: time.Now()}, players: map[string]*matchPlayer{}, sides: map[string]int{}}
 		log.Printf("match started on %s", st.CurrentMap)
 	}
 	m := s.match
 	m.m.Scores, m.m.Tickets = st.Scores, st.Tickets
+	m.learnSides(st.Sides, s.players)
 	seen := map[string]bool{}
 	for _, p := range s.players {
 		if !s.goodID(p) {
@@ -521,7 +523,7 @@ func (s *Server) finishMatch() {
 	for _, mp := range m.players {
 		p := mp.MatchPlayer
 		p.Quit = !mp.present
-		p.Won = mp.present && m.m.Winner != 0 && teamNumber(p.Team) == m.m.Winner
+		p.Won = mp.present && m.m.Winner != 0 && m.side(p.Team) == m.m.Winner
 		m.m.Players = append(m.m.Players, p)
 	}
 	log.Printf("match ended on %s", m.m.Map)
@@ -546,8 +548,56 @@ func winner(m store.Match) int {
 	return 0
 }
 
-// teamNumber maps the short team names of /players to the two sides. Also an
-// assumption, based on the table that ships with SWBF2Admin.
+// learnSides works out which team is side 1 and which is side 2: it differs
+// from map to map. /status counts the players on each side, /players names
+// their teams, and unequal counts tell which is which. The two answers come
+// one after the other, so a later poll may correct an earlier one.
+func (m *match) learnSides(count [2]int, players []rcon.Player) {
+	teams := map[string]int{}
+	for _, p := range players {
+		if t := strings.ToLower(p.Team); t != "non" { // hasn't chosen yet
+			teams[t]++
+		}
+	}
+	if len(teams) == 0 || len(teams) > 2 || count[0] == count[1] {
+		return
+	}
+	sides := map[string]int{}
+	for t, n := range teams {
+		switch n {
+		case count[0]:
+			sides[t] = 1
+		case count[1]:
+			sides[t] = 2
+		default:
+			return
+		}
+	}
+	sum := 0
+	for _, n := range teams {
+		sum += n
+	}
+	if sum != count[0]+count[1] {
+		return // someone moved between the two answers
+	}
+	m.sides = sides
+}
+
+func (m *match) side(team string) int {
+	team = strings.ToLower(team)
+	if n := m.sides[team]; n != 0 {
+		return n
+	}
+	for _, n := range m.sides {
+		if team != "non" {
+			return 3 - n // the opponents of the one team that is known
+		}
+	}
+	return teamNumber(team)
+}
+
+// teamNumber is the guess for a match in which the sides could not be learned.
+// It is based on the table that ships with SWBF2Admin, and wrong on some maps.
 func teamNumber(name string) int {
 	switch strings.ToLower(name) {
 	case "rep", "reb", "all", "her", "hel":

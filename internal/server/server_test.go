@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"swbf2server/internal/rcon"
 	"swbf2server/internal/rotation"
 	"swbf2server/internal/sim"
 	"swbf2server/internal/store"
@@ -304,6 +305,33 @@ func TestSettings(t *testing.T) {
 		b := s
 		if f(&b); b.Validate() == nil {
 			t.Errorf("accepted %+v", b)
+		}
+	}
+}
+
+func TestLearnSides(t *testing.T) {
+	t.Parallel()
+	team := func(names ...string) (out []rcon.Player) {
+		for _, n := range names {
+			out = append(out, rcon.Player{Team: n})
+		}
+		return
+	}
+	for _, c := range []struct {
+		count    [2]int
+		players  []rcon.Player
+		imp, all int
+	}{
+		{[2]int{1, 0}, team("Emp"), 1, 2}, // seen on tat2g_con, against the usual order
+		{[2]int{0, 1}, team("Emp", "Non"), 2, 1},
+		{[2]int{2, 1}, team("Emp", "All", "Emp"), 1, 2},
+		{[2]int{1, 1}, team("Emp", "All"), 2, 1}, // can't tell: the usual order
+		{[2]int{1, 2}, team("Emp", "All"), 2, 1}, // the answers don't agree
+	} {
+		m := &match{}
+		m.learnSides(c.count, c.players)
+		if m.side("Emp") != c.imp || m.side("All") != c.all || m.side("Non") != 0 {
+			t.Errorf("%v %v: %v", c.count, c.players, m.sides)
 		}
 	}
 }

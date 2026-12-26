@@ -327,11 +327,19 @@ func (g *Game) command(line string) (rows []string, after func()) {
 	cmd, arg, _ := strings.Cut(line, " ")
 	switch cmd {
 	case "status":
+		var side [2]int
+		for _, p := range g.players {
+			if p.Team == "CIS" {
+				side[1]++
+			} else {
+				side[0]++
+			}
+		}
 		return []string{
 			"Server name : " + g.name, "Server IP   : 127.0.0.1", "Version     : 1.1",
 			fmt.Sprintf("Max players : %d", g.limit), "Password    : ",
 			"Current map : " + g.maps[g.current], "Next map    : " + g.maps[g.next()],
-			"Game mode   : CON", fmt.Sprintf("Players     : %d/0/0", len(g.players)),
+			"Game mode   : CON", fmt.Sprintf("Players     : %d/%d/%d", side[0], side[1], len(g.players)),
 			"Scores      : 0/0/0", fmt.Sprintf("Tickets     : %d/%d", g.tickets[0], g.tickets[1]),
 			"FF enabled  : " + yes(g.ff), "Heroes      : " + yes(g.hero),
 		}, nil

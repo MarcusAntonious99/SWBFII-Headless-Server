@@ -22,6 +22,7 @@ type Status struct {
 	Name, IP, Version, CurrentMap, NextMap, Mode string
 	MaxPlayers                                   int
 	Scores, Tickets                              [2]int
+	Sides                                        [2]int // players on each side; bots are not counted
 	FriendlyFire, Heroes                         bool
 }
 
@@ -133,7 +134,7 @@ func ParseStatus(msg string) (Status, error) {
 		FriendlyFire: v["ff enabled"] == "yes", Heroes: v["heroes"] == "yes",
 	}
 	s.MaxPlayers, _ = strconv.Atoi(v["max players"])
-	s.Scores, s.Tickets = pair(v["scores"]), pair(v["tickets"])
+	s.Scores, s.Tickets, s.Sides = pair(v["scores"]), pair(v["tickets"]), pair(v["players"])
 	return s, nil
 }
 
