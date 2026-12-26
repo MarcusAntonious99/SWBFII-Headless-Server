@@ -13,11 +13,15 @@ void rcon_start(unsigned short port);
 void rcon_pump(void);                 /* call often on the game's main thread */
 void rcon_broadcast(const char *row); /* one unprompted row to every client */
 
+/* main.c */
+void set_min_players(int n);
+
 /* game.c, or test/fake_game.c in the test build: everything that depends on
  * the exact build of BattlefrontII.exe */
 int game_init(void);  /* 0 if this build of the game is not supported */
 int game_ready(void); /* 0 while a map is loading or ending */
 int game_ended(void); /* 1 while a match end is in progress */
+void game_min_players(int n); /* players needed before the game plays on */
 const char *game_admin_password(void);
 /* Runs "/command" and copies its output. Main thread only. */
 void game_command(const char *command, char *out, size_t size);

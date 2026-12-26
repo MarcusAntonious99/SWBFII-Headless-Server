@@ -38,9 +38,6 @@ func newRig(t *testing.T, change func(*Config)) *rig {
 		s.Replace([]string{"tat2g_con", "geo1c_con", "hot1g_con"}, true)
 		return nil
 	}))
-	set := r.Settings()
-	set.MinPlayers = 0
-	r.ok(r.SaveSettings(set))
 	r.ok(r.Start())
 	r.g = <-r.games
 	r.waitState(Running)
@@ -112,21 +109,46 @@ func TestRotationEditsMidMatch(t *testing.T) {
 	}
 }
 
-func TestEndMatchNeedsPlayers(t *testing.T) {
+func TestPlayersNeeded(t *testing.T) {
 	t.Parallel()
-	r := newRig(t, nil)
-	set := r.Settings()
-	set.MinPlayers = 1
-	r.ok(r.SaveSettings(set))
-	r.ok(r.Restart())
-	r.g = <-r.games
-	r.waitState(Running)
-	if err := r.EndMatch(); !errors.Is(err, ErrTooFew) {
-		t.Fatal(err)
+	for _, keep := range []bool{true, false} {
+		r := newRig(t, nil)
+		set := r.Settings()
+		set.MinPlayers, set.KeepPlaying = 2, keep
+		r.ok(r.SaveSettings(set))
+		r.ok(r.Restart())
+		r.g = <-r.games
+		r.waitState(Running)
+		want := func(when string, n int) {
+			t.Helper()
+			r.until(when, func() bool { return r.g.Needed() == n })
+		}
+		begun, empty := 1, 2
+		if keep {
+			begun, empty = 0, 0
+		}
+		want("empty at the start", 2)
+		r.g.Join("Mark", sim.Hash("m"), "Rep")
+		r.tick()
+		want("one of two", 2)
+		r.g.Join("Dana", sim.Hash("d"), "CIS")
+		want("both", begun)
+		r.g.Leave("Mark")
+		r.tick()
+		want("one left", begun)
+		r.g.Leave("Dana")
+		want("all left", empty)
+		r.g.Close() // a crash
+		r.until("restart", func() bool {
+			select {
+			case r.g = <-r.games:
+				return true
+			default:
+				return false
+			}
+		})
+		want("after a crash", empty)
 	}
-	r.g.Join("Mark", sim.Hash("m"), "Rep")
-	r.ok(r.EndMatch())
-	r.waitMap("geo1c_con")
 }
 
 func TestLoopOffRepeatsLastMap(t *testing.T) {

@@ -150,6 +150,17 @@ static LONG CALLBACK on_exception(EXCEPTION_POINTERS *e)
 
 /* ---- entry points ---- */
 
+static volatile LONG min_players = -1; /* -1: leave the /playercount value alone */
+
+void set_min_players(int n)
+{
+    min_players = n;
+    if (!game_ended())
+        game_min_players(n);
+}
+
+/* Below its minimum of players the game stands still, even halfway through a
+ * change of map. So lift the minimum while a match is ending. */
 static DWORD WINAPI watch(void *arg)
 {
     int was = 0;
@@ -158,6 +169,8 @@ static DWORD WINAPI watch(void *arg)
         int now = game_ended();
         if (now && !was)
             rcon_broadcast("Game has ended");
+        if (min_players >= 0 && now != was)
+            game_min_players(now ? 0 : min_players);
         was = now;
         Sleep(50);
     }

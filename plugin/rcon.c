@@ -95,7 +95,10 @@ void rcon_broadcast(const char *row)
 
 static void execute(const char *command, char *out)
 {
-    if (!game_ready()) {
+    if (strncmp(command, "/minplayers ", 12) == 0) { /* ours, not the game's */
+        set_min_players(atoi(command + 12));
+        strcpy(out, "ok");
+    } else if (!game_ready()) {
         strcpy(out, "busy");
     } else if (strncmp(command, "/lua ", 5) == 0) {
         strcpy(out, game_lua(command + 5, strlen(command + 5)) == 0 ? "ok" : "lua error");

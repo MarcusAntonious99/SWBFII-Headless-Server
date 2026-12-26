@@ -34,7 +34,6 @@ const (
 )
 
 var (
-	ErrTooFew     = errors.New("the match is waiting for players and can't be ended yet")
 	ErrNotRunning = errors.New("the game server is not running")
 	ErrRunning    = errors.New("the game server is already running")
 	ErrGone       = errors.New("that player is no longer in that slot")
@@ -93,7 +92,9 @@ type Server struct {
 	launched  time.Time
 	lastReply time.Time // any answer, including "busy"
 	lastReady time.Time // an answer that was not "busy"
-	needed    int       // players the running game waits for before it plays
+	running   Settings  // what the running game was started with
+	begun     bool      // enough players have joined; see Settings.needed
+	needed    int       // the minimum of players last passed to the game
 	crashes   int
 	restartAt time.Time
 	status    rcon.Status
@@ -204,7 +205,9 @@ func (s *Server) start(resume bool) error {
 		}
 	}
 	s.adminPW = rand.Text()[:15] // the game keeps 15 characters
-	args := s.settings.args(s.adminPW, []string{first})
+	s.running, s.begun = s.settings, s.begun && resume && s.settings.KeepPlaying
+	s.needed = s.running.needed(s.begun)
+	args := s.settings.args(s.adminPW, s.needed, []string{first})
 	p, err := s.cfg.Launcher.Launch(args, port, s.settings.LanIP)
 	if err != nil {
 		return fail(err)
@@ -212,7 +215,7 @@ func (s *Server) start(resume bool) error {
 	now := time.Now()
 	s.proc, s.state, s.addr = p, Starting, fmt.Sprintf("127.0.0.1:%d", port)
 	s.launched, s.lastReply, s.lastReady, s.restartAt = now, now, now, time.Time{}
-	s.synced, s.needed = "", s.settings.MinPlayers
+	s.synced = ""
 	log.Printf("starting the game server with %s", first)
 	go s.watch(p)
 	return nil
@@ -398,7 +401,33 @@ func (s *Server) poll() error {
 	if err := s.enforceBlocks(rc, pl); err != nil {
 		return err
 	}
+	if err := s.syncNeeded(rc, len(pl)); err != nil {
+		return err
+	}
 	return s.syncMaps(rc)
+}
+
+// syncNeeded tells the game how many players to wait for from here on.
+func (s *Server) syncNeeded(rc *rcon.Client, players int) error {
+	s.mu.Lock()
+	if players >= max(s.running.MinPlayers, 1) {
+		s.begun = true
+	} else if players == 0 && !s.running.KeepPlaying {
+		s.begun = false
+	}
+	n := s.running.needed(s.begun)
+	same := n == s.needed
+	s.mu.Unlock()
+	if same {
+		return nil
+	}
+	if _, err := rc.Command(fmt.Sprintf("minplayers %d", n)); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	s.needed = n
+	s.mu.Unlock()
+	return nil
 }
 
 func (s *Server) checkHung(err error) {
@@ -688,13 +717,6 @@ func (s *Server) EndMatch() error {
 	defer s.opMu.Unlock()
 	if err := s.poll(); err != nil { // also makes sure the next map is set
 		return err
-	}
-	// With too few players the game stands still, and would hang on this.
-	s.mu.Lock()
-	few := len(s.players) < s.needed
-	s.mu.Unlock()
-	if few {
-		return ErrTooFew
 	}
 	rc, err := s.client()
 	if err != nil {

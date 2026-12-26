@@ -11,24 +11,27 @@ import (
 // Settings are what an operator can change about the game server. They apply
 // the next time the server starts.
 type Settings struct {
-	Name         string `json:"name"`
-	Password     string `json:"password"`
-	PlayerLimit  int    `json:"player_limit"`
-	MinPlayers   int    `json:"min_players"`
-	Bots         int    `json:"bots"` // -1 keeps each mission's own number
-	Difficulty   int    `json:"difficulty"`
-	Heroes       bool   `json:"heroes"`
-	FriendlyFire bool   `json:"friendly_fire"`
-	AutoAssign   bool   `json:"auto_assign"`
-	TickRate     int    `json:"tick_rate"`
-	AutoStart    bool   `json:"auto_start"`
+	Name        string `json:"name"`
+	Password    string `json:"password"`
+	PlayerLimit int    `json:"player_limit"`
+	MinPlayers  int    `json:"min_players"`
+	// KeepPlaying lets matches go on when everyone has left. Otherwise the game
+	// pauses until MinPlayers are back.
+	KeepPlaying  bool `json:"keep_playing"`
+	Bots         int  `json:"bots"` // -1 keeps each mission's own number
+	Difficulty   int  `json:"difficulty"`
+	Heroes       bool `json:"heroes"`
+	FriendlyFire bool `json:"friendly_fire"`
+	AutoAssign   bool `json:"auto_assign"`
+	TickRate     int  `json:"tick_rate"`
+	AutoStart    bool `json:"auto_start"`
 	// LanIP is the address to advertise to LAN clients. Empty lets the game
 	// pick, which can go wrong on hosts with several networks.
 	LanIP string `json:"lan_ip"`
 }
 
 func DefaultSettings() Settings {
-	return Settings{Name: "Battlefront II", PlayerLimit: 32, MinPlayers: 1, Bots: -1, Difficulty: 2,
+	return Settings{Name: "Battlefront II", PlayerLimit: 32, MinPlayers: 1, KeepPlaying: true, Bots: -1, Difficulty: 2,
 		Heroes: true, FriendlyFire: true, TickRate: 60, AutoStart: true}
 }
 
@@ -64,13 +67,27 @@ func (s Settings) Validate() error {
 	return errors.Join(errs...)
 }
 
+// needed is how many players the game shall wait for. begun says whether
+// MinPlayers were reached since the start, or since everyone left.
+func (s Settings) needed(begun bool) int {
+	switch {
+	case begun && s.KeepPlaying:
+		return 0
+	case begun:
+		return 1
+	case s.KeepPlaying:
+		return s.MinPlayers
+	}
+	return max(s.MinPlayers, 1)
+}
+
 // args builds the game's command line.
-func (s Settings) args(adminPassword string, maps []string) []string {
+func (s Settings) args(adminPassword string, needed int, maps []string) []string {
 	a := []string{"/win", "/norender", "/nosound", "/nointro",
 		"/autonet", "dedicated", "/lan", // without /lan the GOG build hosts through Galaxy
 		"/gamename", s.Name,
 		"/playerlimit", strconv.Itoa(s.PlayerLimit),
-		"/playercount", strconv.Itoa(s.MinPlayers),
+		"/playercount", strconv.Itoa(needed),
 		"/skill", strconv.Itoa(s.Difficulty),
 		"/tps", strconv.Itoa(s.TickRate),
 		"/adminpw", adminPassword}

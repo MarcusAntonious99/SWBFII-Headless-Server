@@ -39,6 +39,7 @@ type Game struct {
 	password string
 	name     string
 	limit    int
+	needed   int // players it waits for; only recorded, not acted on
 	ff, hero bool
 
 	mu        sync.Mutex
@@ -78,6 +79,8 @@ func Start(args []string, addr string, opt Options) (*Game, error) {
 			g.password = v
 		case "/playerlimit":
 			g.limit, _ = strconv.Atoi(v)
+		case "/playercount":
+			g.needed, _ = strconv.Atoi(v)
 		case "/heroes":
 			g.hero = v != "0"
 		case "/noteamdamage":
@@ -158,6 +161,13 @@ func (g *Game) Players() []Player {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return slices.Clone(g.players)
+}
+
+// Needed is the minimum of players last asked for.
+func (g *Game) Needed() int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.needed
 }
 
 func (g *Game) CurrentMap() string {
@@ -362,6 +372,9 @@ func (g *Game) command(line string) (rows []string, after func()) {
 			p.Team = "Rep"
 		}
 		return []string{"player swapped"}, nil
+	case "minplayers":
+		g.needed, _ = strconv.Atoi(arg)
+		return []string{"ok"}, nil
 	case "say", "warn", "lua":
 		return []string{"ok"}, nil
 	case "endgame":

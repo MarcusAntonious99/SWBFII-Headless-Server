@@ -5,6 +5,7 @@ Draft v0.2 · December 25, 2026
 Changes since v0.1:
 
 - Default permissions: five toggles added, for kick and swap team, server messages, rotation presets, logs and admin history, and backups.
+- GAM-2: two settings added, the number of players needed to start and whether matches go on when everyone has left.
 - MAP-7: when loop is off, the last map repeats.
 - MAP-10: voting for the next map, as a stretch goal.
 
@@ -54,7 +55,7 @@ The web GUI and the terminal tool (working name `swbfctl`) are both clients of t
 | NET-6 | GOG version clients should be able to join the same session. | S |
 | NET-7 | Remote players shall be able to join over the internet. Not part of the first version. | G |
 | GAM-1 | An authorized user shall start, stop and restart the game server. | M |
-| GAM-2 | Server name, password, player limit, bot count, difficulty, heroes, friendly fire and tick rate shall be configurable. | M |
+| GAM-2 | Server name, password, player limit, bot count, difficulty, heroes, friendly fire, tick rate, the number of players needed to start, and whether matches go on when everyone has left shall be configurable. | M |
 
 ## Interfaces
 
