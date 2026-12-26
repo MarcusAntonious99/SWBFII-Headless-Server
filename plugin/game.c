@@ -24,6 +24,7 @@ static const char SUPPORTED[] = "9737c82a16369918a67ec33f5e07205e7ff89fd05f556cc
 #define ADMIN_PASSWORD 0x01E64330
 #define MAP_STATUS 0x01EB1054
 #define IDLE_FLAG 0x01E58EBD
+#define TEAMS 0x007EAAA0 /* points to an array of team objects, from index 0 */
 #define LUA_STATE 0x01E58E50
 #define LUA_LOADBUFFER 0x0069C0C0
 #define LUA_PCALL 0x0069CF40
@@ -117,7 +118,16 @@ int game_init(void)
 }
 
 int game_ended(void) { return *(volatile BYTE *)VA(MAP_STATUS) != 0; }
-int game_ready(void) { return *(volatile BYTE *)VA(IDLE_FLAG) == 1 && !game_ended(); }
+
+/* The idle flag alone is set too early: near the end of loading the two teams
+ * don't exist yet, and /status crashes on the missing scores. */
+static int teams_exist(void)
+{
+    void *volatile *teams = *(void *volatile *volatile *)VA(TEAMS);
+    return teams && teams[1] && teams[2];
+}
+
+int game_ready(void) { return *(volatile BYTE *)VA(IDLE_FLAG) == 1 && !game_ended() && teams_exist(); }
 const char *game_admin_password(void) { return VA(ADMIN_PASSWORD); }
 
 void game_command(const char *command, char *out, size_t size)
