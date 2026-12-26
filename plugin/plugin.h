@@ -36,8 +36,8 @@ void game_totals(char *out, size_t size);
 void game_award(int slot, int until_map_ends, char *out);
 /* Puts awarded weapons in hand after a respawn. Call often, main thread only. */
 void game_award_step(void);
-/* Offers a player the hero of their side. Says offered, gone, off, none or
- * taken. Main thread only. */
+/* Offers a player the hero of their side. Says offered, accepted, gone, off,
+ * none or taken. Main thread only. */
 void game_hero(int slot, char *out);
 void game_hero_step(void); /* tidies up after an offer; call often */
 /* Command posts, and units if wanted, a row each. Main thread only. */

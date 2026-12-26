@@ -919,6 +919,9 @@ func (s *Server) OfferHero(slot int, name string) (msg string, err error) {
 		case "offered":
 			msg = name + " can now become the hero of their side, and has 30 seconds to accept."
 			return nil
+		case "accepted": // the game doesn't ask the dead
+			msg = name + " isn't alive, so they can spawn as the hero of their side right away."
+			return nil
 		case "gone":
 			return ErrGone
 		case "off":

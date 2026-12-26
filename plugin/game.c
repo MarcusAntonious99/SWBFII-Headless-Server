@@ -463,11 +463,17 @@ void game_hero(int slot, char *out)
     heroes[side].active = 1;
     heroes[side].was_unlocked = was_unlocked;
     heroes[side].player = i;
-    strcpy(out, "offered");
+    strcpy(out, living_soldier(c) ? "offered" : "accepted"); /* the game accepts for the dead */
 }
 
 void game_hero_step(void)
 {
+    /* The game forgets a player who leaves during an offer, or whose map ends,
+     * but not the offer's time. It would then time out an offer to player -1 and
+     * overwrite part of its own clock. */
+    for (int side = 1; side <= 2; side++)
+        if (PER_SIDE(int, HERO_OFFERED_TO)[side] == -1 && PER_SIDE(DWORD, HERO_OFFERED_AT)[side])
+            PER_SIDE(DWORD, HERO_OFFERED_AT)[side] = 0;
     if (game_ended() || !teams_exist()) {
         memset(heroes, 0, sizeof heroes);
         return;
