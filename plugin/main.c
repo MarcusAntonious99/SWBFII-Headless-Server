@@ -152,26 +152,32 @@ static LONG CALLBACK on_exception(EXCEPTION_POINTERS *e)
 
 static volatile LONG min_players = -1; /* -1: leave the /playercount value alone */
 
-void set_min_players(int n)
-{
-    min_players = n;
-    if (!game_ended())
-        game_min_players(n);
-}
+void set_min_players(int n) { min_players = n; }
 
-/* Below its minimum of players the game stands still, even halfway through a
- * change of map. So lift the minimum while a match is ending. */
+/* A map that hasn't begun waits for its minimum of players, and until then the
+ * game can't change maps either. So lift the minimum when a match is ended,
+ * and put it back once the next map is loading, well before that begins. */
 static DWORD WINAPI watch(void *arg)
 {
-    int was = 0;
+    int was_ended = 0, was_over = 0, lifted = 0;
+    LONG set = -1;
     (void)arg;
     for (;;) {
-        int now = game_ended();
-        if (now && !was)
+        int ended = game_ended(), over = game_over();
+        if (ended && !was_ended) {
             rcon_broadcast("Game has ended");
-        if (min_players >= 0 && now != was)
-            game_min_players(now ? 0 : min_players);
-        was = now;
+            lifted = 1;
+        }
+        if (!ended || (was_over && !over))
+            lifted = 0;
+        was_ended = ended;
+        was_over = over;
+
+        LONG want = min_players < 0 ? -1 : lifted ? 0 : min_players;
+        if (want != set) {
+            game_min_players(want);
+            set = want;
+        }
         Sleep(50);
     }
     return 0;

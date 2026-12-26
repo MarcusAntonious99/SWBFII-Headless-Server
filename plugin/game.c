@@ -26,7 +26,9 @@ static const char SUPPORTED[] = "9737c82a16369918a67ec33f5e07205e7ff89fd05f556cc
 #define MAP_STATUS 0x01EB1054
 #define IDLE_FLAG 0x01E58EBD
 #define TEAMS 0x007EAAA0 /* points to an array of team objects, from index 0 */
-#define MIN_PLAYERS 0x007E9E90 /* set by /playercount */
+#define MIN_PLAYERS 0x007E9E90      /* set by /playercount */
+#define MIN_PLAYERS_USED 0x01E663B0 /* the copy the game goes by */
+#define MATCH_OVER 0x01E574B6
 #define LUA_STATE 0x01E58E50
 #define LUA_LOADBUFFER 0x0069C0C0
 #define LUA_PCALL 0x0069CF40
@@ -130,7 +132,14 @@ static int teams_exist(void)
 }
 
 int game_ready(void) { return *(volatile BYTE *)VA(IDLE_FLAG) == 1 && !game_ended() && teams_exist(); }
-void game_min_players(int n) { *(volatile int *)VA(MIN_PLAYERS) = n; }
+int game_over(void) { return *(volatile BYTE *)VA(MATCH_OVER) != 0; }
+
+void game_min_players(int n)
+{
+    *(volatile int *)VA(MIN_PLAYERS) = n;
+    *(volatile int *)VA(MIN_PLAYERS_USED) = n;
+}
+
 const char *game_admin_password(void) { return VA(ADMIN_PASSWORD); }
 
 void game_command(const char *command, char *out, size_t size)

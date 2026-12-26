@@ -206,8 +206,8 @@ func (s *Server) start(resume bool) error {
 	}
 	s.adminPW = rand.Text()[:15] // the game keeps 15 characters
 	s.running, s.begun = s.settings, s.begun && resume && s.settings.KeepPlaying
-	s.needed = s.running.needed(s.begun)
-	args := s.settings.args(s.adminPW, s.needed, []string{first})
+	s.needed = -1 // the plugin must be told once, whatever the game was started with
+	args := s.settings.args(s.adminPW, s.running.needed(s.begun), []string{first})
 	p, err := s.cfg.Launcher.Launch(args, port, s.settings.LanIP)
 	if err != nil {
 		return fail(err)
@@ -412,8 +412,6 @@ func (s *Server) syncNeeded(rc *rcon.Client, players int) error {
 	s.mu.Lock()
 	if players >= max(s.running.MinPlayers, 1) {
 		s.begun = true
-	} else if players == 0 && !s.running.KeepPlaying {
-		s.begun = false
 	}
 	n := s.running.needed(s.begun)
 	same := n == s.needed

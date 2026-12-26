@@ -31,6 +31,7 @@ int game_init(void)
 
 void game_min_players(int n) { log_line("minimum players %d", n); }
 int game_ended(void) { return GetTickCount() < busy_until; }
+int game_over(void) { return game_ended(); }
 int game_ready(void) { return !game_ended(); }
 const char *game_admin_password(void) { return password; }
 

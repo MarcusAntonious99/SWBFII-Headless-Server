@@ -20,8 +20,9 @@ void set_min_players(int n);
  * the exact build of BattlefrontII.exe */
 int game_init(void);  /* 0 if this build of the game is not supported */
 int game_ready(void); /* 0 while a map is loading or ending */
-int game_ended(void); /* 1 while a match end is in progress */
-void game_min_players(int n); /* players needed before the game plays on */
+int game_ended(void); /* 1 from a match end until the next map is loaded */
+int game_over(void);  /* 1 from a match end until the next map starts loading */
+void game_min_players(int n); /* players needed before a map begins */
 const char *game_admin_password(void);
 /* Runs "/command" and copies its output. Main thread only. */
 void game_command(const char *command, char *out, size_t size);

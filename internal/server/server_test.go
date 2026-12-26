@@ -123,9 +123,9 @@ func TestPlayersNeeded(t *testing.T) {
 			t.Helper()
 			r.until(when, func() bool { return r.g.Needed() == n })
 		}
-		begun, empty := 1, 2
+		begun := 2
 		if keep {
-			begun, empty = 0, 0
+			begun = 0
 		}
 		want("empty at the start", 2)
 		r.g.Join("Mark", sim.Hash("m"), "Rep")
@@ -137,7 +137,7 @@ func TestPlayersNeeded(t *testing.T) {
 		r.tick()
 		want("one left", begun)
 		r.g.Leave("Dana")
-		want("all left", empty)
+		want("all left", begun)
 		r.g.Close() // a crash
 		r.until("restart", func() bool {
 			select {
@@ -147,7 +147,7 @@ func TestPlayersNeeded(t *testing.T) {
 				return false
 			}
 		})
-		want("after a crash", empty)
+		want("after a crash", begun)
 	}
 }
 

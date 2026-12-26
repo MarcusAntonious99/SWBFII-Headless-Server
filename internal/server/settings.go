@@ -15,8 +15,8 @@ type Settings struct {
 	Password    string `json:"password"`
 	PlayerLimit int    `json:"player_limit"`
 	MinPlayers  int    `json:"min_players"`
-	// KeepPlaying lets matches go on when everyone has left. Otherwise the game
-	// pauses until MinPlayers are back.
+	// KeepPlaying lets new maps begin whatever the number of players, once
+	// MinPlayers have been reached. Otherwise every map waits for MinPlayers.
 	KeepPlaying  bool `json:"keep_playing"`
 	Bots         int  `json:"bots"` // -1 keeps each mission's own number
 	Difficulty   int  `json:"difficulty"`
@@ -67,18 +67,17 @@ func (s Settings) Validate() error {
 	return errors.Join(errs...)
 }
 
-// needed is how many players the game shall wait for. begun says whether
-// MinPlayers were reached since the start, or since everyone left.
+// needed is how many players each map shall wait for before it begins. begun
+// says whether MinPlayers were reached since the start. The game can't pause a
+// match that has begun, so without KeepPlaying it is the next map that waits.
 func (s Settings) needed(begun bool) int {
-	switch {
-	case begun && s.KeepPlaying:
-		return 0
-	case begun:
-		return 1
-	case s.KeepPlaying:
-		return s.MinPlayers
+	if !s.KeepPlaying {
+		return max(s.MinPlayers, 1)
 	}
-	return max(s.MinPlayers, 1)
+	if begun {
+		return 0
+	}
+	return s.MinPlayers
 }
 
 // args builds the game's command line.

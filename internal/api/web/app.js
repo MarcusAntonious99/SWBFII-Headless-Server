@@ -317,7 +317,7 @@ async function settingsPage() {
       num("Bots (-1: each map's own number)", "bots", -1, 64),
       field("Difficulty", h("select", { name: "difficulty" }, ["Easy", "Medium", "Hard"].map((t, i) => h("option", { value: i + 1, selected: s.difficulty === i + 1 }, t)))),
       num("Tick rate", "tick_rate", 10, 100), txt("LAN address to advertise (empty: automatic)", "lan_ip", 15),
-      box("Heroes", "heroes"), box("Friendly fire", "friendly_fire"), box("Keep playing when everyone leaves", "keep_playing"), box("Assign teams automatically", "auto_assign"), box("Start the game with the app", "auto_start")),
+      box("Heroes", "heroes"), box("Friendly fire", "friendly_fire"), box("Keep playing when everyone leaves (off: the next map waits for players)", "keep_playing"), box("Assign teams automatically", "auto_assign"), box("Start the game with the app", "auto_start")),
     async (v, f) => {
       for (const k of ["player_limit", "min_players", "bots", "difficulty", "tick_rate"]) v[k] = Number(v[k]);
       for (const k of ["heroes", "friendly_fire", "keep_playing", "auto_assign", "auto_start"]) v[k] = f[k].checked;
