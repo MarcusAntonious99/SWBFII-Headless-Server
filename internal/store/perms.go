@@ -11,6 +11,7 @@ type Perm struct {
 const (
 	PermMapsView    = "maps.view"
 	PermMapCurrent  = "maps.current"
+	PermPositions   = "maps.positions"
 	PermLeaderboard = "leaderboard.view"
 	PermStatsOwn    = "stats.own"
 	PermStatsOthers = "stats.others"
@@ -33,7 +34,8 @@ const (
 
 var Perms = []Perm{
 	{PermMapsView, "See map list", true},
-	{PermMapCurrent, "Display current map", true},
+	{PermMapCurrent, "Display current map, with the live map and its command posts", true},
+	{PermPositions, "See player and bot positions on the live map", false},
 	{PermLeaderboard, "Display leaderboard", true},
 	{PermStatsOwn, "Display stored user stats (own)", true},
 	{PermStatsOthers, "Display stored user stats (others)", false},

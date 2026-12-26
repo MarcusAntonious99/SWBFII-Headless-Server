@@ -52,6 +52,7 @@ func init() {
 		{"link", "", "get a code to link your account to your game client", 0, linkCode},
 
 		{"status", "", "server state, current and next map", 0, status},
+		{"livemap", "[units]", "command posts and who holds them; with units, players and bots too", 0, liveMap},
 		{"leaderboard", "", "kills, deaths and score of this match", 0, table("GET", "/api/leaderboard", "name team score kills deaths kd")},
 		{"stats", "[ACCOUNT | --all]", "stored totals, your own by default", 0, stats},
 		{"stats export", "csv|json", "print everybody's totals", 1, func(c *client, a []string) error {
@@ -700,6 +701,61 @@ func linkAccount(method string) func(*client, []string) error {
 	return func(c *client, a []string) error {
 		return c.do(method, "/api/users/"+url.PathEscape(a[0])+"/links/"+url.PathEscape(a[1]), nil)
 	}
+}
+
+func liveMap(c *client, a []string) error {
+	path := "/api/livemap"
+	if len(a) > 0 {
+		if a[0] != "units" {
+			return fmt.Errorf("unknown argument %q", a[0])
+		}
+		path += "?units"
+	}
+	if c.json {
+		var v obj
+		if err := c.call("GET", path, nil, &v); err != nil {
+			return err
+		}
+		return printJSON(v)
+	}
+	var m struct {
+		Name  string
+		Teams map[string]string
+		Posts []struct {
+			Name       string
+			Team, X, Z int
+		}
+		Units []struct {
+			Team, X, Z     int
+			Human, Vehicle bool
+		}
+	}
+	if err := c.call("GET", path, nil, &m); err != nil {
+		return err
+	}
+	team := func(n int) string {
+		if n == 0 {
+			return "neutral"
+		}
+		return cmp.Or(m.Teams[strconv.Itoa(n)], fmt.Sprintf("team %d", n))
+	}
+	fmt.Println(clean(m.Name))
+	t := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(t, "WHAT\tHELD BY\tX\tZ")
+	for _, p := range m.Posts {
+		fmt.Fprintf(t, "%s\t%s\t%d\t%d\n", clean(p.Name), clean(team(p.Team)), p.X, p.Z)
+	}
+	for _, u := range m.Units {
+		what := "bot"
+		if u.Human {
+			what = "player"
+		}
+		if u.Vehicle {
+			what += " in vehicle"
+		}
+		fmt.Fprintf(t, "%s\t%s\t%d\t%d\n", what, clean(team(u.Team)), u.X, u.Z)
+	}
+	return t.Flush()
 }
 
 func status(c *client, _ []string) error {

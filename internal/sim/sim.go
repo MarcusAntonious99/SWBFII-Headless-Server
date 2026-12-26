@@ -12,6 +12,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"math"
 	"math/rand/v2"
 	"net"
 	"slices"
@@ -380,6 +381,8 @@ func (g *Game) command(line string) (rows []string, after func()) {
 			p.Team = "Rep"
 		}
 		return []string{"player swapped"}, nil
+	case "livemap":
+		return g.liveMap(arg == "units"), nil
 	case "minplayers":
 		g.needed, _ = strconv.Atoi(arg)
 		return []string{"ok"}, nil
@@ -391,4 +394,34 @@ func (g *Game) command(line string) (rows []string, after func()) {
 		return []string{"ok"}, g.Close
 	}
 	return []string{"command not found"}, nil
+}
+
+// liveMap shows six posts in a ring and units that circle around, bots too.
+func (g *Game) liveMap(units bool) []string {
+	rows := []string{"t 1 Republic", "t 2 CIS"}
+	at := func(angle, r float64) string {
+		return fmt.Sprintf("%.0f %.0f", r*math.Cos(angle), r*math.Sin(angle))
+	}
+	for i := range 6 {
+		rows = append(rows, fmt.Sprintf("c cp%d %d %s", i+1, []int{1, 1, 0, 2, 2, 1}[i], at(float64(i), 90)))
+	}
+	if !units {
+		return rows
+	}
+	t := time.Since(g.started).Seconds() / 20
+	for i, p := range g.players {
+		team := 1
+		if p.Team == "CIS" {
+			team = 2
+		}
+		rows = append(rows, fmt.Sprintf("h %d %d %s", team, i, at(t+float64(i), 60)))
+	}
+	for i := range 30 {
+		v := ""
+		if i%10 == 0 {
+			v = " v"
+		}
+		rows = append(rows, fmt.Sprintf("b %d %d %s%s", i%2+1, 100+i, at(t+float64(i)*2.4, float64(20+i*4)), v))
+	}
+	return rows
 }

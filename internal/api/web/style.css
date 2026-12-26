@@ -10,6 +10,9 @@
   --good: light-dark(#23733f, #6fcf8e);
   --warn: light-dark(#8a5a00, #f2b84b);
   --bad: light-dark(#a8322a, #f08a80);
+  --side1: light-dark(#1668b8, #5aa9f0);
+  --side2: light-dark(#c03a2b, #f0705c);
+  --natives: light-dark(#8a6a00, #d8b84a);
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, sans-serif; }
@@ -82,3 +85,7 @@ td code { white-space: nowrap; }
   .acts { white-space: normal; min-width: 8.5rem; }
   .acts button { margin-bottom: .25rem; }
 }
+.livemap { display: block; width: min(100%, 78vh); margin: 0 auto; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+.livemap text { fill: var(--text); font: 600 24px system-ui, sans-serif; }
+.legend { gap: .5rem 1.25rem; margin-bottom: .75rem; }
+.legend i { display: inline-block; width: .75em; height: .75em; border-radius: 50%; margin-right: .45em; }

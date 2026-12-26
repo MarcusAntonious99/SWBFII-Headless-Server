@@ -96,6 +96,9 @@ func TestEveryRouteChecksItsPermission(t *testing.T) {
 	}
 	r.want(403, joe, "GET", "/api/players", "")
 	r.want(403, joe, "GET", "/api/stats", "")
+	r.want(200, admin, "PUT", "/api/users/joe/perms/maps.current", `{"allowed":true}`)
+	r.want(403, joe, "GET", "/api/livemap?units", "")
+	r.want(200, admin, "PUT", "/api/users/joe/perms/maps.current", `{"allowed":false}`)
 	r.want(200, admin, "PUT", "/api/users/joe/perms/stats.own", `{"allowed":true}`)
 	r.want(200, joe, "GET", "/api/stats", "")
 	r.want(403, joe, "GET", "/api/stats?account=mark", "")

@@ -107,4 +107,14 @@ void game_command(const char *command, char *out, size_t size)
     snprintf(out, size, "%s", response);
 }
 
-int game_lua(const char *code, size_t len) { return len > 0 && code[0] == '!'; }
+int game_lua(const char *code, size_t len, char *out, size_t size)
+{
+    (void)code, (void)len, (void)size;
+    *out = 0;
+    return 0;
+}
+
+void game_live_map(int units, char *out, size_t size)
+{
+    snprintf(out, size, "t 1 Republic\nc cp1 1 -40 25%s", units ? "\nh 1 7 3 -4 v" : "");
+}

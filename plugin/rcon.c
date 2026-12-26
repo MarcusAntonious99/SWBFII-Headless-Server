@@ -93,6 +93,11 @@ void rcon_broadcast(const char *row)
     LeaveCriticalSection(&clients_lock);
 }
 
+static int runs_lua(const char *command)
+{
+    return strncmp(command, "/lua ", 5) == 0 || strncmp(command, "/livemap", 8) == 0;
+}
+
 static void execute(const char *command, char *out)
 {
     if (strncmp(command, "/minplayers ", 12) == 0) { /* ours, not the game's */
@@ -101,7 +106,10 @@ static void execute(const char *command, char *out)
     } else if (!game_ready()) {
         strcpy(out, "busy");
     } else if (strncmp(command, "/lua ", 5) == 0) {
-        strcpy(out, game_lua(command + 5, strlen(command + 5)) == 0 ? "ok" : "lua error");
+        if (game_lua(command + 5, strlen(command + 5), out, RESPONSE_MAX) == 0 && !*out)
+            strcpy(out, "ok");
+    } else if (strncmp(command, "/livemap", 8) == 0) { /* ours too */
+        game_live_map(strcmp(command + 8, " units") == 0, out, RESPONSE_MAX);
     } else {
         game_command(command, out, RESPONSE_MAX);
     }
@@ -130,7 +138,10 @@ static void run(const char *command, char *out)
     EnterCriticalSection(&command_lock);
     out[0] = 0;
     if (GetTickCount() - last_pump > NO_PUMP_MS) {
-        execute(command, out);
+        if (runs_lua(command))
+            strcpy(out, "busy"); /* Lua is for the main thread only */
+        else
+            execute(command, out);
         LeaveCriticalSection(&command_lock);
         return;
     }

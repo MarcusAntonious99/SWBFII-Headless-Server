@@ -87,6 +87,9 @@ func TestPluginUnderWine(t *testing.T) {
 	if p := s.Players(); len(p) != 1 || p[0].Name != "KJC_Obi-Wan" {
 		t.Fatalf("%+v", p)
 	}
+	if m, err := s.LiveMap(true); err != nil || len(m.Posts) != 1 || len(m.Units) != 1 || m.Units[0].Z != -4 {
+		t.Fatalf("%+v %v", m, err)
+	}
 	if err := s.EndMatch(); err != nil {
 		t.Fatal(err)
 	}

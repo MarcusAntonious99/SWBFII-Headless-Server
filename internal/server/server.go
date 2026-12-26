@@ -81,6 +81,11 @@ type Server struct {
 	lifeMu sync.Mutex // serialises start and stop
 	opMu   sync.Mutex // serialises multi-step RCON work
 
+	// The last live maps, without and with units; guarded by opMu.
+	live [2]struct {
+		m  rcon.LiveMap
+		at time.Time
+	}
 	removing map[string]time.Time // blocked players' last removal; guarded by opMu
 
 	mu sync.Mutex // guards everything below; never held during I/O with the game
@@ -1049,6 +1054,31 @@ func (s *Server) Info() Info {
 		}
 	}
 	return i
+}
+
+// LiveMap reads the command posts and units from the game. Everybody watching
+// shares one answer a second, so viewers don't add up to load on the game.
+func (s *Server) LiveMap(units bool) (rcon.LiveMap, error) {
+	i := 0
+	if units {
+		i = 1
+	}
+	s.opMu.Lock()
+	defer s.opMu.Unlock()
+	rc, err := s.client()
+	if err != nil {
+		return rcon.LiveMap{}, err
+	}
+	l := &s.live[i]
+	if time.Since(l.at) < 900*time.Millisecond {
+		return l.m, nil
+	}
+	m, err := rc.LiveMap(units)
+	if err != nil {
+		return rcon.LiveMap{}, err
+	}
+	l.m, l.at = m, time.Now()
+	return m, nil
 }
 
 func (s *Server) Settings() Settings {

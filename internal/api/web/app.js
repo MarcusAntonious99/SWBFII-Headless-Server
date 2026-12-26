@@ -133,6 +133,7 @@ async function loginPage() {
 
 const pages = {
   overview: { title: "Overview", show: () => true, view: overview, live: true },
+  livemap: { title: "Live map", show: () => can("maps.current"), view: liveMapPage, live: true, every: 1000 },
   maps: { title: "Maps", show: () => can("maps.view"), view: mapsPage, live: true },
   players: { title: "Players", show: () => can("players.kick") || can("players.block"), view: playersPage, live: true },
   stats: { title: "Stats", show: () => can("stats.own") || can("stats.others"), view: statsPage },
@@ -158,9 +159,9 @@ function layout() {
   timer = setInterval(() => {
     // Redrawing would throw away what somebody is typing or choosing.
     const busy = document.hidden || dialog.open || document.querySelector("main :is(input, select, button):focus");
-    if (pages[page].live && !busy) draw();
+    if (pages[page].live && !busy && !drawing) draw();
     else header();
-  }, 3000);
+  }, pages[page].every || 3000);
 }
 
 async function header(known) {
@@ -174,9 +175,11 @@ async function header(known) {
   } catch { /* the next round tries again */ }
 }
 
+let drawing = false; // so that a slow server isn't asked again before it answers
 async function draw() {
   if (!me) return;
   const mine = ++generation;
+  drawing = true;
   const main = document.querySelector("main");
   try {
     const content = await pages[page].view();
@@ -184,7 +187,8 @@ async function draw() {
   } catch (e) {
     if (mine === generation && me) toast(e.message, true);
   }
-  if (page !== "overview") header();
+  if (mine === generation) drawing = false;
+  if (page !== "overview" && page !== "livemap") header(); // those two do it themselves
 }
 
 addEventListener("hashchange", () => { if (me) layout(); });
@@ -215,6 +219,61 @@ async function overview() {
       h("form", { class: "row", onsubmit: (e) => { e.preventDefault(); document.activeElement.blur(); act("POST", "/message", { text: e.target.text.value }, "Message sent"); } },
         h("input", { name: "text", required: true, maxLength: 500, "aria-label": "Message", size: 40 }), h("button", {}, "Send"))),
   ];
+}
+
+// The live map keeps its bounds, so that it doesn't jump as units move about.
+let bounds = null;
+let markers = localStorage.getItem("markers") !== "off";
+const sideColor = (t) => ["var(--muted)", "var(--side1)", "var(--side2)"][t] || "var(--natives)";
+
+function svg(tag, props, ...children) {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(props)) el.setAttribute(k, v);
+  el.append(...children);
+  return el;
+}
+
+async function liveMapPage() {
+  const units = can("maps.positions") && markers;
+  const s = await api("GET", "/status");
+  header(s);
+  const toggle = can("maps.positions") && h("label", { class: "check" }, h("input", { type: "checkbox", checked: markers,
+    onchange: (e) => { markers = e.target.checked; localStorage.setItem("markers", markers ? "on" : "off"); e.target.blur(); draw(); } }), "Show players and bots");
+  const instead = (text) => section("Live map", toggle, h("p", { class: "muted" }, text));
+  if (s.state !== "running") return instead("The game server is not running.");
+  let m;
+  try { m = await api("GET", "/livemap" + (units ? "?units" : "")); } catch (e) { return instead(e.message); }
+  if (!bounds || bounds.map !== m.map) bounds = { map: m.map, x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
+  const b = bounds;
+  for (const p of [...m.posts, ...m.units]) {
+    b.x0 = Math.min(b.x0, p.x); b.x1 = Math.max(b.x1, p.x);
+    b.z0 = Math.min(b.z0, p.z); b.z1 = Math.max(b.z1, p.z);
+  }
+  const side = (t) => t === 0 ? "Neutral" : m.teams[t] || `Team ${t}`;
+  const held = [1, 2, 0].map((t) => [t, m.posts.filter((p) => p.team === t).length]).filter(([t, n]) => t || n);
+  const legend = h("div", { class: "row legend" }, held.map(([t, n]) =>
+    h("span", {}, h("i", { style: `background:${sideColor(t)}` }), side(t) + (m.posts.length ? `: ${n} ${n === 1 ? "post" : "posts"}` : ""))),
+    units && h("span", { class: "muted" }, "Players are ringed dots, bots plain dots, vehicles squares."));
+  if (b.x0 > b.x1) return section("Live map: " + m.name, toggle, h("p", { class: "muted" }, units ? "Nobody is on the map yet." : "This map has no command posts."));
+  // Everything is drawn on a square 1000 units wide, whatever the map's size.
+  const size = Math.max(b.x1 - b.x0, b.z1 - b.z0, 50) * 1.15;
+  const px = (x) => ((x - (b.x0 + b.x1) / 2) / size + .5) * 1000;
+  const py = (z) => ((z - (b.z0 + b.z1) / 2) / size + .5) * 1000;
+  const picture = svg("svg", { viewBox: "0 0 1000 1000", class: "livemap", role: "img", "aria-label": `Map of ${m.name}. ` + m.posts.map((p) => `${p.name}: ${side(p.team)}`).join(", ") });
+  for (const p of m.posts) {
+    picture.append(svg("g", { transform: `translate(${px(p.x)} ${py(p.z)})` },
+      svg("title", {}, `${p.name}: ${side(p.team)}`),
+      svg("circle", { r: 26, fill: sideColor(p.team), "fill-opacity": .25, stroke: sideColor(p.team), "stroke-width": 5 }),
+      svg("text", { "text-anchor": "middle", dy: 8 }, p.name.replace(/^cp/, ""))));
+  }
+  for (const u of [...m.units].sort((a, c) => a.human - c.human)) {
+    const c = sideColor(u.team), g = svg("g", { transform: `translate(${px(u.x)} ${py(u.z)})` },
+      svg("title", {}, `${u.human ? "Player" : "Bot"}, ${side(u.team)}${u.vehicle ? ", in a vehicle" : ""}`));
+    if (u.human) g.append(svg("circle", { r: 15, fill: "none", stroke: "var(--text)", "stroke-width": 4 }));
+    g.append(u.vehicle ? svg("rect", { x: -9, y: -9, width: 18, height: 18, fill: c }) : svg("circle", { r: 8, fill: c }));
+    picture.append(g);
+  }
+  return section("Live map: " + m.name, toggle, legend, picture);
 }
 
 let filter = "";

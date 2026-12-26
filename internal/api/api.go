@@ -100,6 +100,7 @@ func (a *API) routes() []route {
 
 		{"GET /api/status", loggedIn, a.status},
 		{"GET /api/leaderboard", store.PermLeaderboard, a.leaderboard},
+		{"GET /api/livemap", store.PermMapCurrent, a.liveMap},
 		{"GET /api/maps", store.PermMapsView, a.maps},
 		{"GET /api/rotation", store.PermMapsView, a.rotation},
 		{"POST /api/rotation", store.PermMapsAdd, a.addMap},
@@ -471,6 +472,25 @@ func (a *API) status(c *ctx) (any, error) {
 	}
 	v.CurrentName, v.NextName = describe(v.CurrentMap), describe(v.NextMap)
 	return v, nil
+}
+
+type liveMapView struct {
+	rcon.LiveMap
+	Map  string `json:"map"`
+	Name string `json:"name"`
+}
+
+func (a *API) liveMap(c *ctx) (any, error) {
+	units := c.r.URL.Query().Has("units")
+	if units && !c.user.Can(store.PermPositions) {
+		return nil, denied(store.PermPositions)
+	}
+	m, err := a.Server.LiveMap(units)
+	if err != nil {
+		return nil, err
+	}
+	code := a.Server.Info().CurrentMap
+	return liveMapView{m, code, describe(code)}, nil
 }
 
 type leader struct {

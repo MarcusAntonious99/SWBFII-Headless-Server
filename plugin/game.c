@@ -32,6 +32,9 @@ static const char SUPPORTED[] = "9737c82a16369918a67ec33f5e07205e7ff89fd05f556cc
 #define LUA_STATE 0x01E58E50
 #define LUA_LOADBUFFER 0x0069C0C0
 #define LUA_PCALL 0x0069CF40
+#define LUA_GETTOP 0x0069CC30
+#define LUA_SETTOP 0x0069D490
+#define LUA_TOSTRING 0x0069D640
 #define VOTE_CRASH 0x005D2282
 #define VOTE_KICK 0x00599B11
 #define PASSWORD_CHECK 0x00599BC5
@@ -167,13 +170,64 @@ void game_command(const char *command, char *out, size_t size)
     out[n] = 0;
 }
 
-int game_lua(const char *code, size_t len)
+int game_lua(const char *code, size_t len, char *out, size_t size)
 {
     void *L = *(void **)VA(LUA_STATE);
     int(__cdecl * load)(void *, const char *, size_t, const char *) = VA(LUA_LOADBUFFER);
     int(__cdecl * call)(void *, int, int, int) = VA(LUA_PCALL);
+    int(__cdecl * gettop)(void *) = VA(LUA_GETTOP);
+    void(__cdecl * settop)(void *, int) = VA(LUA_SETTOP);
+    const char *(__cdecl * tostring)(void *, int) = VA(LUA_TOSTRING);
+    *out = 0;
     if (!L)
         return -1;
+    int top = gettop(L);
     int err = load(L, code, len, "remote console");
-    return err ? err : call(L, 0, 0, 0);
+    if (!err)
+        err = call(L, 0, 1, 0);
+    const char *text = tostring(L, -1); /* the result or the error */
+    if (text)
+        snprintf(out, size, "%s", text);
+    settop(L, top);
+    return err;
+}
+
+/* Rows for the live map, x and z being the game's horizontal axes:
+ *   t TEAM NAME        a side's name
+ *   c POST TEAM X Z    a command post
+ *   h|b TEAM ID X Z [v]  a human or a bot that is alive, v when in a vehicle
+ * Each map has a Lua state of its own, so the function is defined per map. The
+ * mission's objectives list its posts, once it has set them up; cp1 to cp20 are
+ * tried as well, for modes without such a list. Pass GetWorldPosition nothing but
+ * posts and units: a region crashes the game, and pcall doesn't catch that. */
+static const char LIVE_MAP[] =
+    "function SwbfMap(units)\n"
+    " local o,posts={},SwbfPosts\n"
+    " if not SwbfPosts then local p,found={},false\n"
+    "  for k,v in pairs(_G) do local c=type(v)==\"table\" and rawget(v,\"commandPosts\")\n"
+    "   if type(c)==\"table\" then for n in pairs(c) do if type(n)==\"string\" then p[string.lower(n)]=1 found=true end end end end\n"
+    "  for i=1,20 do p[\"cp\"..i]=1 end\n"
+    "  if found then SwbfPosts=p end posts=p end\n"
+    " local sides={\"Rebels\",\"Empire\",\"Republic\",\"CIS\",\"Locals\",\"Heroes\",\"Villains\"}\n"
+    " for t=1,8 do local n=sides[GetTeamFactionId(t)] if n then table.insert(o,\"t \"..t..\" \"..n) end end\n"
+    " for n in pairs(posts) do local t=GetCommandPostTeam(n)\n"
+    "  if t then local x,y,z=GetWorldPosition(n)\n"
+    "   if x then table.insert(o,string.format(\"c %s %d %.0f %.0f\",n,t,x,z)) end end end\n"
+    " if units then for t=1,8 do for i=0,GetTeamSize(t)-1 do local c=GetTeamMember(t,i) local u=c and GetCharacterUnit(c)\n"
+    "  if u then local x,y,z=GetWorldPosition(u)\n"
+    "   if x then table.insert(o,string.format(\"%s %d %d %.0f %.0f%s\",IsCharacterHuman(c) and \"h\" or \"b\",t,c,x,z,GetCharacterVehicle(c) and \" v\" or \"\")) end end end end end\n"
+    " return table.concat(o,\"\\n\")\n"
+    "end\n";
+
+void game_live_map(int units, char *out, size_t size)
+{
+    char code[64];
+    int n = sprintf(code, "return SwbfMap and SwbfMap(%s)", units ? "true" : "false");
+    int err = game_lua(code, (size_t)n, out, size);
+    if (!err && !*out && (err = game_lua(LIVE_MAP, sizeof LIVE_MAP - 1, out, size)) == 0)
+        err = game_lua(code, (size_t)n, out, size);
+    if (err) {
+        log_line("live map: %s", out);
+        strcpy(out, "error");
+    }
 }

@@ -26,8 +26,11 @@ void game_min_players(int n); /* players needed before a map begins */
 const char *game_admin_password(void);
 /* Runs "/command" and copies its output. Main thread only. */
 void game_command(const char *command, char *out, size_t size);
-/* Runs Lua code; returns 0 on success. Main thread only. */
-int game_lua(const char *code, size_t len);
+/* Runs Lua code and copies its first result, or the error. Returns 0 on
+ * success. Main thread only. */
+int game_lua(const char *code, size_t len, char *out, size_t size);
+/* Command posts, and units if wanted, a row each. Main thread only. */
+void game_live_map(int units, char *out, size_t size);
 
 /* Calls the game's chat input function, which takes two arguments in ecx and
  * edx and two on the stack, and leaves the stack to its caller. */
