@@ -6,7 +6,7 @@ You need your own copy of the game. No game files are included here or in the im
 
 ## State of the project
 
-Everything is built and tested against a simulated game server. With the real game it starts without a screen, plays matches with bots, and a real player has joined over the LAN, and played a full match. Map loads took over 90 seconds under Wine, which dropped players at every map change; the plugin now brings a change down to about 3 seconds. A player has stayed connected through one.
+It runs on the real game: it starts without a screen, plays matches with bots, and a real player has played many full matches over the LAN, staying connected from map to map. Installing it on TrueNAS itself has not been tried yet.
 
 These points still have to be settled:
 
