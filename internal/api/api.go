@@ -487,11 +487,10 @@ func (a *API) liveMap(c *ctx) (any, error) {
 	if units && !c.user.Can(store.PermPositions) {
 		return nil, denied(store.PermPositions)
 	}
-	m, err := a.Server.LiveMap(units)
+	m, code, err := a.Server.LiveMap(units)
 	if err != nil {
 		return nil, err
 	}
-	code := a.Server.Info().CurrentMap
 	return liveMapView{m, code, describe(code), a.Server.MapPicture(code)}, nil
 }
 

@@ -83,8 +83,9 @@ type Server struct {
 
 	// The last live maps, without and with units; guarded by opMu.
 	live [2]struct {
-		m  rcon.LiveMap
-		at time.Time
+		m    rcon.LiveMap
+		code string
+		at   time.Time
 	}
 	picMu   sync.Mutex // guards the picture of the last map asked for
 	picCode string
@@ -1065,8 +1066,9 @@ func (s *Server) Info() Info {
 }
 
 // LiveMap reads the command posts and units from the game. Everybody watching
-// shares one answer a second, so viewers don't add up to load on the game.
-func (s *Server) LiveMap(units bool) (rcon.LiveMap, error) {
+// shares one answer a second, so viewers don't add up to load on the game. The
+// map's code comes with it, because the current map may change right after.
+func (s *Server) LiveMap(units bool) (rcon.LiveMap, string, error) {
 	i := 0
 	if units {
 		i = 1
@@ -1075,21 +1077,21 @@ func (s *Server) LiveMap(units bool) (rcon.LiveMap, error) {
 	defer s.opMu.Unlock()
 	rc, err := s.client()
 	if err != nil {
-		return rcon.LiveMap{}, err
+		return rcon.LiveMap{}, "", err
 	}
 	l := &s.live[i]
-	if time.Since(l.at) < 900*time.Millisecond {
-		return l.m, nil
+	if time.Since(l.at) < 900*time.Millisecond && l.code == s.Info().CurrentMap {
+		return l.m, l.code, nil
 	}
 	m, err := rc.LiveMap(units)
 	if err == nil {
 		err = s.poll() // or a new map's posts would get the old map's name
 	}
 	if err != nil {
-		return rcon.LiveMap{}, err
+		return rcon.LiveMap{}, "", err
 	}
-	l.m, l.at = m, time.Now()
-	return m, nil
+	l.m, l.code, l.at = m, s.Info().CurrentMap, time.Now()
+	return l.m, l.code, nil
 }
 
 // MapPicture returns the game's own picture of a map, or nil if there is none.

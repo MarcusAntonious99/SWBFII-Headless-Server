@@ -87,7 +87,7 @@ func TestPluginUnderWine(t *testing.T) {
 	if p := s.Players(); len(p) != 1 || p[0].Name != "KJC_Obi-Wan" {
 		t.Fatalf("%+v", p)
 	}
-	if m, err := s.LiveMap(true); err != nil || len(m.Posts) != 1 || len(m.Units) != 1 || m.Units[0].Z != -4 {
+	if m, _, err := s.LiveMap(true); err != nil || len(m.Posts) != 1 || len(m.Units) != 1 || m.Units[0].Z != -4 {
 		t.Fatalf("%+v %v", m, err)
 	}
 	if _, err := os.Stat(dir + "/wine.new"); err == nil {
@@ -97,7 +97,7 @@ func TestPluginUnderWine(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := 0; ; i++ { // the name must fit the posts from the first answer on
-		if _, err := s.LiveMap(false); err == nil && s.Info().CurrentMap == next {
+		if _, code, err := s.LiveMap(false); err == nil && code == next {
 			break
 		} else if i > 100 {
 			t.Fatal("the live map kept the old name")

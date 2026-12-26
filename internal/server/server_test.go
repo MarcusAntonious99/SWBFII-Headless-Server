@@ -355,3 +355,16 @@ func TestLearnSides(t *testing.T) {
 		}
 	}
 }
+
+// Answers with and without units are kept apart; one may still hold the old map.
+func TestLiveMapFitsItsName(t *testing.T) {
+	r := newRig(t, nil)
+	if _, code, err := r.LiveMap(false); err != nil || code != "tat2g_con" {
+		t.Fatalf("%q %v", code, err)
+	}
+	r.ok(r.EndMatch())
+	r.waitMap("geo1c_con")
+	if _, code, err := r.LiveMap(false); err != nil || code != "geo1c_con" {
+		t.Fatalf("%q %v", code, err)
+	}
+}
