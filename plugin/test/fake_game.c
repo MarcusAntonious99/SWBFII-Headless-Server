@@ -120,6 +120,10 @@ void game_award(int slot, int until_map_ends, char *out) { strcpy(out, slot != 1
 
 void game_award_step(void) {}
 
+void game_hero(int slot, int at_once, char *out) { strcpy(out, slot != 1 ? "gone" : at_once ? "given" : "offered"); }
+
+void game_hero_step(void) {}
+
 void game_live_map(int units, char *out, size_t size)
 {
     snprintf(out, size, "t 1 Republic\nc cp1 1 -40 25%s", units ? "\nh 1 7 3 -4 v" : "");

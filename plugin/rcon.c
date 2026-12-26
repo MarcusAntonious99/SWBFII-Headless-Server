@@ -95,7 +95,8 @@ void rcon_broadcast(const char *row)
 
 static int main_thread_only(const char *command)
 {
-    return strncmp(command, "/lua ", 5) == 0 || strncmp(command, "/livemap", 8) == 0 || strncmp(command, "/award ", 7) == 0;
+    return strncmp(command, "/lua ", 5) == 0 || strncmp(command, "/livemap", 8) == 0 || strncmp(command, "/award ", 7) == 0 ||
+           strncmp(command, "/hero ", 6) == 0;
 }
 
 static void execute(const char *command, char *out)
@@ -110,6 +111,8 @@ static void execute(const char *command, char *out)
             strcpy(out, "ok");
     } else if (strncmp(command, "/award ", 7) == 0) { /* ours */
         game_award(atoi(command + 7), strstr(command, " map") != NULL, out);
+    } else if (strncmp(command, "/hero ", 6) == 0) { /* ours */
+        game_hero(atoi(command + 6), strstr(command, " now") != NULL, out);
     } else if (strcmp(command, "/totals") == 0) { /* ours */
         game_totals(out, RESPONSE_MAX);
     } else if (strncmp(command, "/livemap", 8) == 0) { /* ours too */
@@ -127,6 +130,7 @@ void rcon_pump(void)
         return;
     inside = 1;
     game_award_step();
+    game_hero_step();
     if (job_state == WAITING) {
         EnterCriticalSection(&job_lock);
         if (job_state == WAITING) {
