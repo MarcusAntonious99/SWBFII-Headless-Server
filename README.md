@@ -12,10 +12,10 @@ These points still have to be settled:
 
 | To check | What the code assumes now | Where to change it |
 |---|---|---|
-| Chat, for `!link` codes | Address taken from SWBF2Admin | `plugin/game.c` |
 | Client IDs | They stay the same between visits, and differ between players. Seen for one player only. IDs shared by two connected players are refused for blocks and links | `internal/server/server.go` |
 | Who won a match | Flag and assault modes by score, others by reinforcements. Which team is side 1 is worked out from the player counts in `/status` | `winner`, `learnSides` in `internal/server/server.go` |
-| Join password on a LAN server | Needs SWBF2Admin's patch | `plugin/game.c` |
+| Join password on a LAN server | The server starts with one; that a wrong one is refused has not been tried | `plugin/game.c` |
+| Players whose game crashes as they join | Seen with two of three profile names, only while a match is running. Cause unknown | |
 | Granting a hero or elite rifle | Not available; the API answers "not available yet" | `grant` in `internal/api/api.go` |
 
 Superlatives (public enemy, traitor and so on) are not recorded yet, because it is unknown how to read them from the game.
