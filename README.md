@@ -6,7 +6,7 @@ You need your own copy of the game. No game files are included here or in the im
 
 ## State of the project
 
-Everything is built and tested against a simulated game server. With the real game it starts without a screen, plays matches with bots, and a real player has joined over the LAN, played a full match and was still there on the next map. **Changing maps is slow, about 2.5 minutes with a player connected.** The game waits about 97 seconds before each match begins, for a reason not known yet; an "end match" in that time has no effect.
+Everything is built and tested against a simulated game server. With the real game it starts without a screen, plays matches with bots, and a real player has joined over the LAN, and played a full match. **Changing maps is slow, about 2.5 minutes, and drops the player, who has to rejoin.** The game waits about 97 seconds before each match begins, for a reason not known yet; an "end match" in that time has no effect.
 
 These points still have to be settled:
 
