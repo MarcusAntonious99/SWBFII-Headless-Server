@@ -41,6 +41,7 @@ static const char SUPPORTED[] = "9737c82a16369918a67ec33f5e07205e7ff89fd05f556cc
 #define CONNECTED 0x01ECD570 /* one record of 0x60 bytes per client slot */
 #define SOLDIER_VTABLE 0x0079DECC /* of the part a character points to */
 #define AWARDS_NEEDED 0x0078B490  /* 12 bytes per award */
+#define NEW_BOT_AIM 0x00485190 /* thiscall constructor */
 #define VOTE_CRASH 0x005D2282
 #define VOTE_KICK 0x00599B11
 #define PASSWORD_CHECK 0x00599BC5
@@ -102,6 +103,31 @@ static int __cdecl chat_snprintf(char *buf, size_t size, const char *fmt, ...)
 
 static void *chat_slot = (void *)chat_snprintf;
 
+/* The game never sets the first values of a bot's wobbling aim, so a new bot
+ * gets whatever was in memory. If that isn't a number it spreads to the bot's
+ * position and crashes the game, on space maps after a minute or two. Clear the
+ * values, then go on with the constructor after its first six bytes. */
+void *new_bot_aim_rest __asm__("new_bot_aim_rest");
+__attribute__((naked)) static void new_bot_aim(void)
+{
+    __asm__("movl $0, 0x1C(%ecx)\n\t"
+            "movl $0, 0x20(%ecx)\n\t"
+            "movl $0, 0x24(%ecx)\n\t"
+            "movl $0, 0x28(%ecx)\n\t"
+            "pushl %ebp\n\t" /* the six bytes */
+            "movl %esp, %ebp\n\t"
+            "subl $0x0C, %esp\n\t"
+            "jmp *new_bot_aim_rest");
+}
+
+static void jump_to(DWORD va, void *target)
+{
+    BYTE code[5] = {0xE9};
+    DWORD distance = (DWORD)target - ((DWORD)VA(va) + 5);
+    memcpy(code + 1, &distance, 4);
+    patch(va, code, sizeof code);
+}
+
 int game_init(void)
 {
     if (!supported_build())
@@ -117,6 +143,9 @@ int game_init(void)
     static const BYTE no_vote[] = {0x83, 0x65, 0xDC, 0x00, 0x90};
     patch(VOTE_CRASH, xor_cl, sizeof xor_cl);
     patch(VOTE_KICK, no_vote, sizeof no_vote);
+
+    new_bot_aim_rest = VA(NEW_BOT_AIM + 6);
+    jump_to(NEW_BOT_AIM, (void *)new_bot_aim);
 
     /* The re-release checks join passwords against a Galaxy lobby value.
      * Check against the /password switch instead. */
