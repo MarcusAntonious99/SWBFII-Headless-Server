@@ -103,9 +103,11 @@ int game_init(void)
 
     /* Two holes through which any client can crash the server or kick others. */
     static const BYTE xor_cl[] = {0x32, 0xC9, 0x90};
-    static const BYTE nop5[] = {0x90, 0x90, 0x90, 0x90, 0x90};
+    /* Instead of reading the "iVote" setting: and dword [ebp-0x24], 0; nop.
+     * SWBF2Admin drops the read, which leaves the setting to chance. */
+    static const BYTE no_vote[] = {0x83, 0x65, 0xDC, 0x00, 0x90};
     patch(VOTE_CRASH, xor_cl, sizeof xor_cl);
-    patch(VOTE_KICK, nop5, sizeof nop5);
+    patch(VOTE_KICK, no_vote, sizeof no_vote);
 
     /* The re-release checks join passwords against a Galaxy lobby value.
      * Check against the /password switch instead. */
@@ -113,6 +115,10 @@ int game_init(void)
         BYTE code[29];
         void *plain = VA(PASSWORD_PLAIN);
         memset(code, 0x90, sizeof code);
+        /* push 1; push 0x80 stay as they are: the stack is cleared later for
+         * both. SWBF2Admin drops them, which spoils the caller's registers. */
+        static const BYTE pushes[] = {0x6A, 0x01, 0x68, 0x80, 0x00, 0x00, 0x00};
+        memcpy(code, pushes, sizeof pushes);
         code[12] = 0x8D; /* lea eax, [plain] */
         code[13] = 0x05;
         memcpy(code + 14, &plain, 4);
