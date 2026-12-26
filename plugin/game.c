@@ -1,7 +1,7 @@
 /* Everything that depends on the exact build of BattlefrontII.exe.
  *
- * Tried on the real game: all but whether the join password is enforced and
- * the vote patches work. The addresses and patches come from
+ * All of it has run on the real game, but whether the vote patches stop what
+ * they should has not been tried. The addresses and patches come from
  * SWBF2Admin's RconServer by Jan "LeKeks" Weigelt, Yoni and AsLan (GPL-3.0,
  * https://github.com/jweigelt/swbf2admin). They are for the GOG build with the
  * checksum below, whose admin-password and password addresses afrowebster
