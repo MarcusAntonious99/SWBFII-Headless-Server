@@ -366,7 +366,7 @@ async function playersPage() {
     section("Players", [], table(["Slot", "Player", "Team", "#Score", "#Ping", "Client ID", ""], players.map((p) => [
       p.slot, p.name, p.team, p.score, p.ping,
       p.id_ok ? h("code", { title: p.hash }, p.hash.slice(0, 8) + "…") : h("span", { class: "tag warn", title: "Missing, or the same as another player's. This player can be kicked but not blocked." }, "not unique"),
-      h("span", {},
+      h("div", { class: "actions" },
         can("players.kick") && [small("Swap team", () => send(p, "swap", "Team swapped")({})), " ",
           small("Kick", () => openDialog(`Kick ${p.name}?`, "They can rejoin right away.", [reason()], "Kick", send(p, "kick", "Kicked"))), " "],
         can("players.grant") && [small("Give award", () => openDialog(`Give ${p.name} an award?`, "",
