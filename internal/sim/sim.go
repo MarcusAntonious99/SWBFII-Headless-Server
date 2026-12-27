@@ -367,6 +367,9 @@ func (g *Game) command(line string) (rows []string, after func()) {
 		if !g.hero {
 			return []string{"off"}, nil
 		}
+		if strings.HasSuffix(arg, " other") {
+			return []string{"later"}, nil
+		}
 		return []string{"offered"}, nil
 	case "award":
 		slot, _, _ := strings.Cut(arg, " ")

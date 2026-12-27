@@ -39,6 +39,9 @@ void game_award_step(void);
 /* Offers a player the hero of their side. Says offered, accepted, gone, off,
  * none or taken. Main thread only. */
 void game_hero(int slot, char *out);
+/* Makes a player the other side's hero for one life. Says now, later (when they
+ * next spawn), gone, off, none or hero. */
+void game_other_hero(int slot, char *out);
 void game_hero_step(void); /* tidies up after an offer; call often */
 /* Command posts, and units if wanted, a row each. Main thread only. */
 void game_live_map(int units, char *out, size_t size);

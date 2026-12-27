@@ -907,6 +907,35 @@ func (s *Server) Award(slot int, name string, keep bool) (msg string, err error)
 	return msg, err
 }
 
+// OtherHero makes a player the hero of the other side for one life, without an
+// offer. They stay on their own side.
+func (s *Server) OtherHero(slot int, name string) (msg string, err error) {
+	err = s.onPlayer(slot, name, func(rc *rcon.Client, p PlayerInfo) error {
+		answer, err := rc.Command(fmt.Sprintf("hero %d other", slot))
+		if err != nil {
+			return err
+		}
+		switch strings.TrimSpace(answer) {
+		case "now":
+			msg = name + " is now the other side's hero."
+			return nil
+		case "later":
+			msg = name + " becomes the other side's hero when they next spawn."
+			return nil
+		case "gone":
+			return ErrGone
+		case "off":
+			return errors.New("heroes are switched off in the server settings")
+		case "none":
+			return errors.New("this map doesn't have a hero for each side")
+		case "hero":
+			return fmt.Errorf("%s is a hero already, or has an offer to become one", name)
+		}
+		return fmt.Errorf("the game answered %q", answer)
+	})
+	return msg, err
+}
+
 // OfferHero offers a player the hero of their side, as the game itself does to
 // its best players. It returns what happened, for people to read.
 func (s *Server) OfferHero(slot int, name string) (msg string, err error) {
@@ -1067,19 +1096,26 @@ func (s *Server) giver(speaker string) (*store.User, error) {
 	return u, nil
 }
 
-// heroChat answers "!hero [PLAYER]". Without a player it is for the speaker.
-func (s *Server) heroChat(speaker, name string) (string, error) {
+// heroChat answers "!hero [PLAYER] [other]". Without a player it is for the
+// speaker.
+func (s *Server) heroChat(speaker, rest string) (string, error) {
 	u, err := s.giver(speaker)
 	if err != nil {
 		return "", err
 	}
-	p, err := onePlayer(s.Players(), cmp.Or(name, speaker))
+	players := s.Players()
+	name, other := cutLast(players, rest, "other")
+	p, err := onePlayer(players, cmp.Or(name, speaker))
 	if err != nil {
 		return "", err
 	}
-	msg, err := s.OfferHero(p.Slot, p.Name)
+	do, word := s.OfferHero, HeroWord
+	if other {
+		do, word = s.OtherHero, OtherHeroWord
+	}
+	msg, err := do(p.Slot, p.Name)
 	if err == nil {
-		s.st.AddAudit(u.Name, HeroWord, p.Name, "typed in game chat")
+		s.st.AddAudit(u.Name, word, p.Name, "typed in game chat")
 	}
 	return msg, err
 }
@@ -1091,14 +1127,8 @@ func (s *Server) awardChat(speaker, rest string) (string, error) {
 		return "", err
 	}
 	players := s.Players()
-	keep := false
-	whole := func(p PlayerInfo) bool { return strings.EqualFold(p.Name, rest) }
-	f := strings.Fields(rest)
-	if len(f) > 0 && strings.EqualFold(f[len(f)-1], "map") && !slices.ContainsFunc(players, whole) {
-		keep = true
-		rest = strings.Join(f[:len(f)-1], " ")
-	}
-	p, err := onePlayer(players, cmp.Or(rest, speaker))
+	name, keep := cutLast(players, rest, "map")
+	p, err := onePlayer(players, cmp.Or(name, speaker))
 	if err != nil {
 		return "", err
 	}
@@ -1111,6 +1141,19 @@ func (s *Server) awardChat(speaker, rest string) (string, error) {
 
 // HeroWord names an offer in the admin history.
 const HeroWord = "offer hero"
+
+// OtherHeroWord names the other side's hero there.
+const OtherHeroWord = "make the other side's hero"
+
+// cutLast takes word off the end of text, unless all of text is a player's name.
+func cutLast(players []PlayerInfo, text, word string) (string, bool) {
+	f := strings.Fields(text)
+	whole := func(p PlayerInfo) bool { return strings.EqualFold(p.Name, text) }
+	if len(f) == 0 || !strings.EqualFold(f[len(f)-1], word) || slices.ContainsFunc(players, whole) {
+		return text, false
+	}
+	return strings.Join(f[:len(f)-1], " "), true
+}
 
 // AwardWord names the action in the admin history.
 func AwardWord(keep bool) string {

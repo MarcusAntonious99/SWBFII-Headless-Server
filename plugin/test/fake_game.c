@@ -122,6 +122,7 @@ void game_award_step(void) {}
 
 void game_hero(int slot, char *out) { strcpy(out, slot != 1 ? "gone" : "taken"); }
 
+void game_other_hero(int slot, char *out) { strcpy(out, slot != 1 ? "gone" : "later"); }
 void game_hero_step(void) {}
 
 void game_live_map(int units, char *out, size_t size)

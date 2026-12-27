@@ -411,6 +411,11 @@ func TestHeroFromChat(t *testing.T) {
 			t.Errorf("%q: %q %v", name, msg, err)
 		}
 	}
+	for _, rest := range []string{"other", "re other"} {
+		if msg, err := r.heroChat("Mark", rest); err != nil || !strings.Contains(msg, "next spawn") {
+			t.Errorf("%q: %q %v", rest, msg, err)
+		}
+	}
 	if _, err := r.heroChat("Rex", ""); err == nil {
 		t.Error("offered without permission")
 	}

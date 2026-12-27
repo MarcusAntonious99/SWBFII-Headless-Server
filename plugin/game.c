@@ -128,6 +128,8 @@ static void jump_to(DWORD va, void *target)
     patch(va, code, sizeof code);
 }
 
+static void other_hero_init(void);
+
 int game_init(void)
 {
     if (!supported_build())
@@ -146,6 +148,7 @@ int game_init(void)
 
     new_bot_aim_rest = VA(NEW_BOT_AIM + 6);
     jump_to(NEW_BOT_AIM, (void *)new_bot_aim);
+    other_hero_init();
 
     /* The re-release checks join passwords against a Galaxy lobby value.
      * Check against the /password switch instead. */
@@ -442,17 +445,19 @@ static struct {
     int player;
 } heroes[3];
 
-static int has_hero_class(int side)
+static BYTE other_hero[64]; /* the side a player waiting for one is on, or 0 */
+
+static BYTE *hero_class(int side)
 {
     const BYTE *team = (*(BYTE **const *)VA(TEAMS))[side];
     if (!team || FIELD(int, team, 0x4C) < 1)
-        return 0;
+        return NULL;
     for (int i = 0; i < FIELD(int, team, 0x48); i++) {
-        const BYTE *class = FIELD(const BYTE *const *, team, 0x50)[i];
+        BYTE *class = FIELD(BYTE *const *, team, 0x50)[i];
         if (class && FIELD(BYTE, class, 0x328) & 2)
-            return 1;
+            return class;
     }
-    return 0;
+    return NULL;
 }
 
 static void clear_hero(int side)
@@ -475,7 +480,7 @@ void game_hero(int slot, char *out)
         return;
     }
     int side = FIELD(int, c, 0x134);
-    if ((side != 1 && side != 2) || !has_hero_class(side)) {
+    if ((side != 1 && side != 2) || !hero_class(side)) {
         strcpy(out, "none");
         return;
     }
@@ -492,11 +497,112 @@ void game_hero(int slot, char *out)
     heroes[side].active = 1;
     heroes[side].was_unlocked = was_unlocked;
     heroes[side].player = i;
+    other_hero[i] = 0;
     strcpy(out, living_soldier(c) ? "offered" : "accepted"); /* the game accepts for the dead */
+}
+
+/* The other side's hero has no offer. The player's next life, or this one if
+ * they are on foot, is made with that hero's class while they stay on their own
+ * side. Players' games load no more than the two heroes of the map, and crash
+ * on any other. */
+#define SPAWN 0x00451B70        /* thiscall(character, matrix) */
+#define CHANGE_CLASS 0x004516C0 /* thiscall(character, class number), alive only */
+#define HERO_SINCE 0x01E6435C   /* DWORD */
+#define HERO_NEWS 0x01E66034    /* BYTE */
+
+typedef DWORD(__attribute__((thiscall)) * spawn_fn)(BYTE *, const void *);
+
+void *spawn_rest __asm__("spawn_rest");
+__attribute__((naked)) static void spawn_original(void)
+{
+    __asm__("pushl %ebx\n\t" /* the first six bytes */
+            "movl %esp, %ebx\n\t"
+            "subl $8, %esp\n\t"
+            "jmp *spawn_rest");
+}
+
+static DWORD __attribute__((thiscall)) spawn(BYTE *c, const void *matrix)
+{
+    spawn_fn original = (spawn_fn)(void *)spawn_original;
+    int i = FIELD(int, c, 0x130), side = FIELD(int, c, 0x134);
+    BYTE *class = NULL;
+    if (i >= 0 && i < 64 && other_hero[i] && other_hero[i] == side && !FIELD(void *, c, 0x148))
+        class = hero_class(3 - side);
+    if (!class)
+        return original(c, matrix);
+
+    int number = FIELD(int, c, 0x13C);
+    BYTE *chosen = FIELD(BYTE *, c, 0x140);
+    /* The game takes any hero for the one of the player's own side. */
+    DWORD offered = PER_SIDE(DWORD, HERO_OFFERED_AT)[side], ended = PER_SIDE(DWORD, HERO_ENDED_AT)[side];
+    DWORD since = PER_SIDE(DWORD, HERO_SINCE)[side];
+    BYTE news = PER_SIDE(BYTE, HERO_NEWS)[side];
+    FIELD(int, c, 0x13C) = 0; /* the class isn't checked when its number is 0 */
+    FIELD(BYTE *, c, 0x140) = class;
+    DWORD result = original(c, matrix);
+    FIELD(int, c, 0x13C) = number;
+    FIELD(BYTE *, c, 0x140) = chosen;
+    PER_SIDE(DWORD, HERO_OFFERED_AT)[side] = offered;
+    PER_SIDE(DWORD, HERO_ENDED_AT)[side] = ended;
+    PER_SIDE(DWORD, HERO_SINCE)[side] = since;
+    PER_SIDE(BYTE, HERO_NEWS)[side] = news;
+    if (FIELD(void *, c, 0x148))
+        other_hero[i] = 0; /* for one life */
+    return result;
+}
+
+static void other_hero_init(void)
+{
+    spawn_rest = VA(SPAWN + 6);
+    jump_to(SPAWN, (void *)spawn);
+}
+
+void game_other_hero(int slot, char *out)
+{
+    int i = slot - 1;
+    BYTE *c = character(i);
+    if (!c) {
+        strcpy(out, "gone");
+        return;
+    }
+    if (!*(const volatile BYTE *)VA(HEROES_ON)) {
+        strcpy(out, "off");
+        return;
+    }
+    int side = FIELD(int, c, 0x134);
+    if ((side != 1 && side != 2) || !hero_class(side) || !hero_class(3 - side)) {
+        strcpy(out, "none");
+        return;
+    }
+    if (PER_SIDE(int, HERO_PLAYER)[side] == i || PER_SIDE(int, HERO_OFFERED_TO)[side] == i ||
+        (FIELD(void *, c, 0x148) && FIELD(BYTE, c, 0x165))) {
+        strcpy(out, "hero"); /* is one, or has their own side's coming */
+        return;
+    }
+    other_hero[i] = (BYTE)side;
+    if (living_soldier(c) && !FIELD(DWORD, c, 0x14C) && !FIELD(DWORD, c, 0x150))
+        ((void(__attribute__((thiscall)) *)(BYTE *, int))VA(CHANGE_CLASS))(c, 0);
+    strcpy(out, other_hero[i] ? "later" : "now");
+}
+
+static void other_hero_step(void)
+{
+    if (game_ended() || !teams_exist()) {
+        memset(other_hero, 0, sizeof other_hero);
+        return;
+    }
+    if (!game_ready())
+        return;
+    for (int i = 0; i < 64; i++) {
+        BYTE *c = other_hero[i] ? character(i) : NULL;
+        if (other_hero[i] && (!c || FIELD(int, c, 0x134) != other_hero[i]))
+            other_hero[i] = 0; /* left, or changed sides */
+    }
 }
 
 void game_hero_step(void)
 {
+    other_hero_step();
     /* The game forgets a player who leaves during an offer, or whose map ends,
      * but not the offer's time. It would then time out an offer to player -1 and
      * overwrite part of its own clock. */
