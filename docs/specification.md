@@ -1,6 +1,6 @@
 # SWBF II (2005) Dedicated Server: Specification
 
-Draft v0.6 · December 26, 2026
+Draft v0.7 · December 27, 2026
 
 Changes since v0.1:
 
@@ -9,7 +9,8 @@ Changes since v0.1:
 - INT-5, INT-6: a live map tab with command posts, and with player and bot positions behind a permission of their own.
 - INT-7: team colors on the live map, set for everyone by accounts with a permission of their own.
 - ADM-6: heroes are given through the game's own offer, also from game chat.
-- ADM-7: the award weapon of the player's class instead of an elite rifle, for one life or until the map ends, also from game chat.
+- ADM-7: any award that can be earned in a match instead of an elite rifle, one or all at once, for one life or until the map ends, also from game chat. Awards can be removed too.
+- ADM-8: killing a player, behind a permission of its own.
 - MAP-7: when loop is off, the last map repeats.
 - MAP-10: voting for the next map, as a stretch goal.
 
@@ -105,7 +106,8 @@ The web GUI and the terminal tool (working name `swbfctl`) are both clients of t
 | End current match | On | Off |
 | Toggle map rotation loop | On | Off |
 | Timeout, block, unblock | On | Off |
-| Grant hero, grant award weapon | On | Off |
+| Grant hero, give and remove awards | On | Off |
+| Kill a player | On | Off |
 | Start, stop, server settings | On | Off |
 | Manage accounts and permissions | On | Off |
 | Kick and swap team | On | Off |
@@ -141,7 +143,8 @@ The web GUI and the terminal tool (working name `swbfctl`) are both clients of t
 | ADM-4 | Kick, swap team and send a server message. | S |
 | ADM-5 | Every admin action shall be logged with account, target, time and reason. Reason shall be an optional field. | S |
 | ADM-6 | Offer a chosen player the hero of their side with one command, from game chat, the terminal, or a button beside the player in the web GUI. The player has 30 seconds to accept, as with the game's own offer. A player who is dead isn't asked and can spawn as the hero right away. The player needs no account, and in chat the same rule applies as for award weapons. If their side already has a hero, the map has none, or heroes are switched off, the command says so. | G |
-| ADM-7 | Give a chosen player the award weapon of their current class with one command, from game chat, the terminal, or a button beside the player in the web GUI. Each gift lasts either for one life or until the map ends. The player needs no account. In chat, the command is only accepted from a player whose game is linked to an account with this permission. If a class has no award weapon, or the player isn't alive, the command says so. | G |
+| ADM-7 | Give a chosen player any award that can be earned in a match, from game chat, the terminal, or the player's row in the web GUI. All awards that work for the player's class can also be given at once. Each gift lasts for one life or until the map ends. If all awards are given until the map ends and the player changes class, they get the ones for the new class. If no award is named, the player gets the award weapon of their class. Awards can also be removed, one at a time or all at once, and the player can earn them again. The player needs no account. In chat, the command is only accepted from a player whose game is linked to an account with this permission. If an award does nothing for the player's class, or the player isn't alive, the command says so. | G |
+| ADM-8 | Kill a chosen player who is alive, from game chat, the terminal, or the player's row in the web GUI. It counts as a death and costs 1 point, like a suicide, and nobody gets the kill. This has its own permission, on for admins and off for other accounts. The player needs no account, and in chat the same rule applies as for awards. | G |
 
 Blocks should key on the client’s CD-key hash rather than name. IP blocks do not work on GOG servers, according to the SWBF2Admin README.
 
@@ -176,7 +179,7 @@ Blocks should key on the client’s CD-key hash rather than name. IP blocks do n
 1. **Headless server under Wine:** confirm it starts, stays up and is visible to LAN clients.
 2. **RCON on the chosen server build:** confirm players, map rotation and moderation all work.
 3. **Client ID:** confirm each LAN client reports a distinct, stable key hash.
-4. **Heroes and award weapons:** the plugin can give award weapons and offer heroes, tried with bots so far.
+4. **Heroes and awards:** the plugin can give and remove awards, offer heroes and kill players.
 
 ## Open decisions
 

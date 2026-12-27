@@ -31,10 +31,15 @@ void game_command(const char *command, char *out, size_t size);
 int game_lua(const char *code, size_t len, char *out, size_t size);
 /* "slot score kills deaths" of every player, a row each. Main thread only. */
 void game_totals(char *out, size_t size);
-/* Gives a player the award weapon of their class, for one life or until the map
- * ends. Says given, later, none or dead. Main thread only. */
-void game_award(int slot, int until_map_ends, char *out);
-/* Puts awarded weapons in hand after a respawn. Call often, main thread only. */
+/* Gives a player an award by its number ("0" to "8"), the one for the "weapon"
+ * of their class, or "all" that work for it, for one life or until the map ends.
+ * Says given, later, none, dead or gone. Main thread only. */
+void game_award(int slot, const char *what, int until_map_ends, char *out);
+/* Takes one or "all" away. Says taken, later, none or gone. */
+void game_unaward(int slot, const char *what, char *out);
+/* Kills a player. Says killed, dead or gone. Main thread only. */
+void game_kill(int slot, char *out);
+/* Gives awards again after a respawn. Call often, main thread only. */
 void game_award_step(void);
 /* Offers a player the hero of their side. Says offered, accepted, gone, off,
  * none or taken. Main thread only. */

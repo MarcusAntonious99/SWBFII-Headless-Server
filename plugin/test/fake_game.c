@@ -116,7 +116,12 @@ int game_lua(const char *code, size_t len, char *out, size_t size)
 
 void game_totals(char *out, size_t size) { snprintf(out, size, "1 7 5 2\n"); }
 
-void game_award(int slot, int until_map_ends, char *out) { strcpy(out, slot != 1 ? "gone" : until_map_ends ? "later" : "given"); }
+void game_award(int slot, const char *what, int until_map_ends, char *out)
+{
+    strcpy(out, slot != 1 ? "gone" : !*what ? "none" : until_map_ends ? "later" : "given");
+}
+void game_unaward(int slot, const char *what, char *out) { strcpy(out, slot != 1 ? "gone" : strcmp(what, "all") ? "none" : "taken"); }
+void game_kill(int slot, char *out) { strcpy(out, slot != 1 ? "gone" : "killed"); }
 
 void game_award_step(void) {}
 

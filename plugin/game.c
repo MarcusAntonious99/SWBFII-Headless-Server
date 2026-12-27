@@ -39,6 +39,8 @@ static const char SUPPORTED[] = "9737c82a16369918a67ec33f5e07205e7ff89fd05f556cc
 #define CHARACTER_SIZE 0x1B0
 #define COUNTERS_SIZE 0x1F8
 #define CONNECTED 0x01ECD570 /* one record of 0x60 bytes per client slot */
+#define DROIDEKA_VTABLE 0x0079C04C
+#define SET_HEALTH 0x00488820 /* thiscall(health, xmm1 = new value, notify, who did it) */
 #define SOLDIER_VTABLE 0x0079DECC /* of the part a character points to */
 #define AWARDS_NEEDED 0x0078B490  /* 12 bytes per award */
 #define NEW_BOT_AIM 0x00485190 /* thiscall constructor */
@@ -290,17 +292,7 @@ void game_totals(char *out, size_t size)
     }
 }
 
-/* Soldiers carry the award weapon of their class from the start, but can only
- * take it in hand once they have the award it belongs to. So a gift is the award
- * plus the switch, which the game sends to the player like any other. */
 #define FIELD(type, at, offset) (*(type *)((BYTE *)(at) + (offset)))
-enum { NO_GIFT, ONE_LIFE, MAP };
-static struct {
-    BYTE kind;
-    WORD pinned;         /* awards that would outlast a death */
-    const BYTE *soldier; /* the one that has it in hand, and its class: */
-    const BYTE *class;   /* a class change on foot may reuse the soldier */
-} gifts[64];
 
 static BYTE *living_soldier(BYTE *c)
 {
@@ -310,9 +302,44 @@ static BYTE *living_soldier(BYTE *c)
     return FIELD(BYTE *, s, 0x30C) == c && FIELD(DWORD, s, 0x1FC) & 8 ? s : NULL;
 }
 
-/* The slot of the weapon to give, or -1. The pistol is only for classes that
- * have nothing better. */
-static int award_slot(const BYTE *soldier, int *award)
+/* A droideka is a unit of another kind. It has the same fields in the same
+ * places up to its health, but no class or weapons like a soldier's. */
+static BYTE *living_unit(BYTE *c, int *droideka)
+{
+    BYTE *part = FIELD(BYTE *, c, 0x148), *s = part - 0x240;
+    *droideka = part && FIELD(void *, part, 0) == VA(DROIDEKA_VTABLE);
+    if (!*droideka)
+        return living_soldier(c);
+    return FIELD(BYTE *, s, 0x30C) == c && FIELD(DWORD, s, 0x1FC) & 8 ? s : NULL;
+}
+
+/* In a vehicle or a gun turret, or steering a droid. */
+static int riding(const BYTE *c) { return FIELD(DWORD, c, 0x14C) || FIELD(DWORD, c, 0x150); }
+
+/* The nine awards by number. Five of them unlock a weapon that soldiers carry
+ * from the start, but can only take in hand once they have the award. A gift is
+ * the award plus that switch, which the game sends to the player like any
+ * other. */
+enum { GUNSLINGER, TECHNICIAN = 3, ENDURANCE = 6, GUARDIAN, WAR_HERO, AWARDS };
+#define BIT(award) ((WORD)(1 << (award)))
+#define ALL_AWARDS (BIT(AWARDS) - 1)
+#define WEAPON_AWARDS (BIT(GUNSLINGER) | BIT(1) | BIT(2) | BIT(4) | BIT(5))
+/* Two more things to wish for, which depend on the class: */
+#define CLASS_WEAPON BIT(AWARDS)
+#define ALL_USEFUL BIT(AWARDS + 1)
+
+static struct {
+    WORD life, map;      /* what was given for one life, and until the map ends */
+    WORD not;            /* taken away again from the class's own */
+    WORD pinned;         /* awards that would outlast a death */
+    WORD drop;           /* to be taken away once they are on foot */
+    const BYTE *soldier; /* the one that has it all, and its class: */
+    const BYTE *class;   /* a class change on foot may reuse the soldier */
+} gifts[64];
+
+/* The slot of the best weapon that one of the awards unlocks or, with offset
+ * 0x1D4, replaces, or -1. The pistol only counts if there is nothing better. */
+static int weapon_slot(const BYTE *soldier, int offset, WORD awards, int *award)
 {
     const BYTE *class = FIELD(const BYTE *, soldier, 0x440);
     int found = -1;
@@ -320,11 +347,40 @@ static int award_slot(const BYTE *soldier, int *award)
         const BYTE *weapon = FIELD(const BYTE *, soldier, 0x720 + 4 * i);
         if (!weapon || FIELD(BYTE, class, 0x788 + i) != 0)
             continue;
-        int unlock = FIELD(short, FIELD(const BYTE *, weapon, 0x64), 0x1D2);
-        if (unlock >= 0 && unlock < 9 && (found < 0 || *award == 0))
-            found = i, *award = unlock;
+        int a = FIELD(short, FIELD(const BYTE *, weapon, 0x64), offset);
+        if (a >= 0 && a < AWARDS && awards & BIT(a) && (found < 0 || *award == GUNSLINGER))
+            found = i, *award = a;
     }
     return found;
+}
+
+static int useful(const BYTE *s, int droideka, int award)
+{
+    if (droideka || award == ENDURANCE)
+        return award == ENDURANCE;
+    if (award == TECHNICIAN)
+        return 1;
+    if (award == GUARDIAN || award == WAR_HERO) { /* no effect for heroes */
+        const BYTE *class = FIELD(const BYTE *, s, 0x440);
+        return !(FIELD(BYTE, class, 0x328) & 2 || FIELD(BYTE, class, 0x6C8) & 0x20);
+    }
+    int a;
+    return weapon_slot(s, 0x1D2, BIT(award), &a) >= 0;
+}
+
+/* The awards that a wish comes down to for this soldier. */
+static WORD awards_for(int i, const BYTE *s, int droideka, WORD wish)
+{
+    WORD all = 0, own = 0;
+    int a;
+    for (a = 0; a < AWARDS; a++)
+        if (useful(s, droideka, a))
+            all |= BIT(a);
+    if (wish & ALL_USEFUL)
+        own = all;
+    else if (wish & CLASS_WEAPON && !droideka && weapon_slot(s, 0x1D2, ALL_AWARDS, &a) >= 0)
+        own = BIT(a);
+    return (own & ~gifts[i].not) | (all & wish);
 }
 
 static int take_in_hand(BYTE *s, int slot)
@@ -350,59 +406,167 @@ static int take_in_hand(BYTE *s, int slot)
     return 1;
 }
 
-static void done(int i, const BYTE *s)
+/* When an award was earned: a death within 30 seconds of it does not end it. */
+static void earned(BYTE *medals, int award, float when) { FIELD(float, medals, 0x28 + 4 * award) = when; }
+
+/* Lets the next death end what is no longer meant to last until the map ends. */
+static void unpin(int i, BYTE *medals)
 {
-    gifts[i].soldier = s;
-    gifts[i].class = FIELD(const BYTE *, s, 0x440);
+    for (int a = 0; a < AWARDS; a++) {
+        WORD reasons = BIT(a) | ALL_USEFUL | (WEAPON_AWARDS & BIT(a) ? CLASS_WEAPON : 0);
+        if (gifts[i].pinned & BIT(a) && (!(gifts[i].map & reasons) || (gifts[i].not & BIT(a) && !(gifts[i].map & BIT(a))))) {
+            earned(medals, a, -1000.0f);
+            gifts[i].pinned &= (WORD)~BIT(a);
+        }
+    }
 }
 
-/* Returns 0 if the soldier has no award weapon. */
-static int give(int i, BYTE *c, BYTE *s)
+/* Gives the awards. Returns those that must wait until the player is on foot. */
+static WORD give(int i, BYTE *c, BYTE *s, int droideka, WORD awards, WORD until_map_ends)
 {
     BYTE *medals = FIELD(BYTE *, c, 0x1A0);
-    int award = 0, slot = award_slot(s, &award);
-    if (slot < 0 || !medals)
-        return 0;
-    FIELD(short, medals, 0x16 + 2 * award) = *(const short *)VA(AWARDS_NEEDED + 12 * award);
-    /* When it was earned: a death within 30 seconds of it would not count. */
-    FIELD(float, medals, 0x28 + 4 * award) = gifts[i].kind == MAP ? 1e30f : -1000.0f;
-    if (gifts[i].kind == MAP)
-        gifts[i].pinned |= (WORD)(1 << award);
-    FIELD(WORD, medals, 0x4C) |= (WORD)(1 << award);
-    /* In a vehicle or steering a droid: once they are back on foot. */
-    if (!FIELD(DWORD, c, 0x14C) && !FIELD(DWORD, c, 0x150) && take_in_hand(s, slot))
-        done(i, s);
-    return 1;
+    WORD wait = 0;
+    /* Given to somebody at the wheel, it makes the vehicle lose health for good. */
+    if (awards & BIT(TECHNICIAN) && riding(c) && !(FIELD(WORD, medals, 0x4C) & BIT(TECHNICIAN)))
+        wait = BIT(TECHNICIAN);
+    for (int a = 0; a < AWARDS; a++) {
+        if (!(awards & ~wait & BIT(a)))
+            continue;
+        FIELD(short, medals, 0x16 + 2 * a) = *(const short *)VA(AWARDS_NEEDED + 12 * a);
+        earned(medals, a, until_map_ends & BIT(a) ? 1e30f : -1000.0f);
+        if (until_map_ends & BIT(a))
+            gifts[i].pinned |= BIT(a);
+        FIELD(WORD, medals, 0x4C) |= BIT(a);
+    }
+    int award, slot = droideka ? -1 : weapon_slot(s, 0x1D2, awards, &award);
+    if (slot >= 0 && (riding(c) || !take_in_hand(s, slot)))
+        wait |= BIT(award);
+    return wait;
 }
 
-void game_award(int slot, int until_map_ends, char *out)
+static void done(int i, const BYTE *s, int droideka)
 {
-    int i = slot - 1;
-    BYTE *c = character(i), *s = c ? living_soldier(c) : NULL;
-    if (!c) {
+    gifts[i].soldier = s;
+    gifts[i].class = droideka ? NULL : FIELD(const BYTE *, s, 0x440);
+}
+
+static WORD wish_for(const char *what)
+{
+    if (strcmp(what, "weapon") == 0)
+        return CLASS_WEAPON;
+    if (strcmp(what, "all") == 0)
+        return ALL_USEFUL;
+    return what[0] >= '0' && what[0] < '0' + AWARDS && !what[1] ? BIT(what[0] - '0') : 0;
+}
+
+void game_award(int slot, const char *what, int until_map_ends, char *out)
+{
+    int i = slot - 1, droideka = 0;
+    BYTE *c = character(i), *s = c ? living_unit(c, &droideka) : NULL;
+    BYTE *medals = c ? FIELD(BYTE *, c, 0x1A0) : NULL;
+    WORD wish = wish_for(what);
+    if (!medals) {
         strcpy(out, "gone");
+        return;
+    }
+    if (!wish) {
+        strcpy(out, "none");
         return;
     }
     if (!until_map_ends && !s) {
         strcpy(out, "dead");
         return;
     }
-    BYTE before = gifts[i].kind;
-    gifts[i].kind = until_map_ends ? MAP : ONE_LIFE;
-    gifts[i].soldier = NULL;
-    if (s && give(i, c, s)) {
-        /* One life instead of the whole map: that goes for earlier classes too. */
-        for (int a = 0; !until_map_ends && a < 9; a++)
-            if (gifts[i].pinned & (1 << a))
-                FIELD(float, FIELD(BYTE *, c, 0x1A0), 0x28 + 4 * a) = -1000.0f;
-        if (!until_map_ends)
-            gifts[i].pinned = 0;
-        strcpy(out, "given");
-    } else if (until_map_ends) {
+    WORD not = gifts[i].not;
+    gifts[i].not = wish & ALL_USEFUL ? 0 : not & ~(wish & CLASS_WEAPON ? WEAPON_AWARDS : wish);
+    WORD awards = s ? awards_for(i, s, droideka, wish) : 0;
+    if (!until_map_ends && !awards) {
+        gifts[i].not = not;
+        strcpy(out, "none");
+        return;
+    }
+    /* The last gift counts: one life ends the same gift for the whole map. */
+    if (until_map_ends) {
+        gifts[i].map |= wish;
+        gifts[i].life &= (WORD)~wish;
+    } else {
+        gifts[i].map = wish & ALL_USEFUL ? 0 : gifts[i].map & ~wish;
+        gifts[i].life |= wish;
+    }
+    unpin(i, medals);
+    gifts[i].drop &= (WORD)~awards;
+    if (!awards) {
+        strcpy(out, "later");
+        return;
+    }
+    WORD wait = give(i, c, s, droideka, awards, awards_for(i, s, droideka, gifts[i].map));
+    if (wait)
+        gifts[i].soldier = NULL; /* the rest follows in game_award_step */
+    else if (gifts[i].soldier != s)
+        done(i, s, droideka);
+    strcpy(out, awards == BIT(TECHNICIAN) && wait ? "later" : "given");
+}
+
+static void take(BYTE *c, BYTE *s, int droideka, WORD awards)
+{
+    BYTE *medals = FIELD(BYTE *, c, 0x1A0);
+    if (s && !droideka) {
+        int own, held = FIELD(signed char, s, 0x740);
+        for (int a = 0; held >= 0 && a < AWARDS; a++)
+            if (awards & BIT(a) && weapon_slot(s, 0x1D2, BIT(a), &own) == held) {
+                int plain = weapon_slot(s, 0x1D4, BIT(a), &own);
+                take_in_hand(s, plain >= 0 ? plain : 0); /* the rocket launcher replaces nothing */
+                break;
+            }
+        /* The game sets these to 340 seconds and never counts that down. */
+        if (awards & BIT(WAR_HERO) && FIELD(float, s, 0xF28) > 300)
+            FIELD(float, s, 0xF28) = 0;
+        if (awards & BIT(GUARDIAN) && FIELD(float, s, 0xF30) > 300)
+            FIELD(float, s, 0xF30) = 0;
+    }
+    for (int a = 0; a < AWARDS; a++)
+        if (awards & BIT(a)) {
+            FIELD(short, medals, 0x16 + 2 * a) = 0;
+            earned(medals, a, 0);
+        }
+    FIELD(WORD, medals, 0x4C) &= (WORD)~awards;
+}
+
+void game_unaward(int slot, const char *what, char *out)
+{
+    int i = slot - 1, droideka = 0;
+    BYTE *c = character(i), *s = c ? living_unit(c, &droideka) : NULL;
+    BYTE *medals = c ? FIELD(BYTE *, c, 0x1A0) : NULL;
+    WORD wish = wish_for(what);
+    if (!medals) {
+        strcpy(out, "gone");
+        return;
+    }
+    WORD awards = wish & ALL_USEFUL ? ALL_AWARDS : wish & ALL_AWARDS;
+    WORD has = FIELD(WORD, medals, 0x4C) & awards & ~gifts[i].drop;
+    WORD given = gifts[i].life | gifts[i].map;
+    if (given & ALL_USEFUL)
+        given |= ALL_AWARDS & ~gifts[i].not;
+    else if (given & CLASS_WEAPON)
+        given |= WEAPON_AWARDS & ~gifts[i].not;
+    if (!has && !(given & awards)) {
+        strcpy(out, "none");
+        return;
+    }
+    if (wish & ALL_USEFUL)
+        gifts[i].life = gifts[i].map = gifts[i].not = 0;
+    else {
+        gifts[i].life &= (WORD)~awards;
+        gifts[i].map &= (WORD)~awards;
+        gifts[i].not |= awards;
+    }
+    unpin(i, medals);
+    if (has && s && riding(c)) {
+        gifts[i].drop |= has; /* or the vehicle would keep the effect */
         strcpy(out, "later");
     } else {
-        gifts[i].kind = before;
-        strcpy(out, "none");
+        take(c, s, droideka, awards);
+        strcpy(out, "taken");
     }
 }
 
@@ -415,16 +579,54 @@ void game_award_step(void)
     if (!game_ready())
         return;
     for (int i = 0; i < 64; i++) {
-        if (gifts[i].kind == NO_GIFT)
+        if (!(gifts[i].life | gifts[i].map | gifts[i].drop | gifts[i].not))
             continue;
-        BYTE *c = character(i), *s = c ? living_soldier(c) : NULL;
-        if (!c || (!s && gifts[i].kind == ONE_LIFE))
-            gifts[i].kind = NO_GIFT, gifts[i].pinned = 0;
-        if (!s)
+        int droideka = 0;
+        BYTE *c = character(i), *s = c ? living_unit(c, &droideka) : NULL;
+        if (!c || !FIELD(BYTE *, c, 0x1A0)) {
+            memset(&gifts[i], 0, sizeof gifts[i]);
+            continue;
+        }
+        if (!s) {
+            gifts[i].life = 0;
             gifts[i].soldier = NULL;
-        else if ((gifts[i].soldier != s || gifts[i].class != FIELD(const BYTE *, s, 0x440)) && !give(i, c, s))
-            done(i, s); /* nothing for this class */
+            if (!gifts[i].map)
+                gifts[i].not = 0;
+        }
+        if (gifts[i].drop && (!s || !riding(c))) {
+            take(c, s, droideka, gifts[i].drop);
+            gifts[i].drop = 0;
+        }
+        if (s && (gifts[i].soldier != s || (!droideka && gifts[i].class != FIELD(const BYTE *, s, 0x440)))) {
+            WORD map = awards_for(i, s, droideka, gifts[i].map), awards = awards_for(i, s, droideka, gifts[i].life) | map;
+            if (!give(i, c, s, droideka, awards, map))
+                done(i, s, droideka);
+        }
     }
+}
+
+/* The same two calls as the game's Lua KillObject, but nobody gets the kill. */
+void game_kill(int slot, char *out)
+{
+    static const BYTE nobody[28];
+    int droideka = 0;
+    BYTE *c = character(slot - 1), *s = c ? living_unit(c, &droideka) : NULL;
+    if (!s) {
+        strcpy(out, c ? "dead" : "gone");
+        return;
+    }
+    BYTE *health = s + 0x140;
+    memset(health + 0x24, 0, sizeof nobody); /* who hurt them last */
+    void *this = health, *set_health = VA(SET_HEALTH);
+    const void *who = nobody;
+    DWORD a, d;
+    __asm__ volatile("xorps %%xmm1, %%xmm1\n\tpushl %4\n\tpushl $1\n\tcall *%3"
+                     : "+c"(this), "=a"(a), "=d"(d)
+                     : "S"(set_health), "D"(who)
+                     : "memory", "cc");
+    typedef void(__attribute__((thiscall)) * destroy)(void *);
+    FIELD(destroy, FIELD(BYTE *, health, 0), 4)(health);
+    strcpy(out, "killed");
 }
 
 /* Each side has one hero. The game unlocks it at a score and offers it to its
@@ -498,7 +700,8 @@ void game_hero(int slot, char *out)
     heroes[side].was_unlocked = was_unlocked;
     heroes[side].player = i;
     other_hero[i] = 0;
-    strcpy(out, living_soldier(c) ? "offered" : "accepted"); /* the game accepts for the dead */
+    int droideka;
+    strcpy(out, living_unit(c, &droideka) ? "offered" : "accepted"); /* the game accepts for the dead */
 }
 
 /* The other side's hero has no offer. The player's next life, or this one if
@@ -580,7 +783,7 @@ void game_other_hero(int slot, char *out)
         return;
     }
     other_hero[i] = (BYTE)side;
-    if (living_soldier(c) && !FIELD(DWORD, c, 0x14C) && !FIELD(DWORD, c, 0x150))
+    if (living_soldier(c) && !riding(c))
         ((void(__attribute__((thiscall)) *)(BYTE *, int))VA(CHANGE_CLASS))(c, 0);
     strcpy(out, other_hero[i] ? "later" : "now");
 }

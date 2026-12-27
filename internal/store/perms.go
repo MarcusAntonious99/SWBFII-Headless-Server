@@ -24,6 +24,7 @@ const (
 	PermMapsLoop    = "maps.loop"
 	PermBlock       = "players.block"
 	PermGrant       = "players.grant"
+	PermKill        = "players.kill"
 	PermServer      = "server.control"
 	PermAccounts    = "accounts.manage"
 	PermPresets     = "maps.presets"
@@ -48,7 +49,8 @@ var Perms = []Perm{
 	{PermMatchEnd, "End current match", false},
 	{PermMapsLoop, "Toggle map rotation loop", false},
 	{PermBlock, "Timeout, block, unblock", false},
-	{PermGrant, "Grant hero, grant award weapon", false},
+	{PermGrant, "Grant hero, give and remove awards", false},
+	{PermKill, "Kill a player", false},
 	{PermServer, "Start, stop, server settings", false},
 	{PermAccounts, "Manage accounts and permissions", false},
 	{PermKick, "Kick and swap team", false},

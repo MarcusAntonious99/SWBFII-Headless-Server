@@ -155,6 +155,8 @@ func TestModerationAndRestore(t *testing.T) {
 		t.Fatal(s)
 	}
 	r.want(400, tok, "POST", "/api/players/1/grant", `{}`)
+	r.want(400, tok, "POST", "/api/players/1/grant", `{"name":"Bad","item":"award","award":"best"}`)
+	r.want(400, tok, "POST", "/api/players/1/remove-award", `{"name":"Bad"}`)
 	r.want(400, tok, "PUT", "/api/settings", `{"tick_rate":0}`)
 	r.want(200, tok, "PUT", "/api/settings", `{"name":"Before"}`)
 	var f struct{ File string }

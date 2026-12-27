@@ -371,6 +371,10 @@ func (g *Game) command(line string) (rows []string, after func()) {
 			return []string{"later"}, nil
 		}
 		return []string{"offered"}, nil
+	case "unaward":
+		return []string{"taken"}, nil
+	case "kill":
+		return []string{"killed"}, nil
 	case "award":
 		slot, _, _ := strings.Cut(arg, " ")
 		for _, p := range g.players {

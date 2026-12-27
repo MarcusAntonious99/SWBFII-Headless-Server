@@ -14,7 +14,7 @@ These points still have to be settled:
 |---|---|---|
 | Client IDs | They stay the same between visits, and differ between players. Seen for one player only. IDs shared by two connected players are refused for blocks and links | `internal/server/server.go` |
 | Who won a match | Flag and assault modes by score, others by reinforcements. Which team is side 1 is worked out from the player counts in `/status` | `winner`, `learnSides` in `internal/server/server.go` |
-| Award weapons and hero offers | They reach a real player's screen as they do bots | `give`, `game_hero` in `plugin/game.c` |
+| Awards other than the class's weapon, removing awards, kill | They reach a real player's screen as they do bots | `give`, `take`, `game_kill` in `plugin/game.c` |
 
 Superlatives (public enemy, traitor and so on) are not recorded yet, because it is unknown how to read them from the game.
 

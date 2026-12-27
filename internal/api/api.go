@@ -124,6 +124,8 @@ func (a *API) routes() []route {
 		{"POST /api/players/{slot}/swap", store.PermKick, a.swap},
 		{"POST /api/players/{slot}/block", store.PermBlock, a.blockPlayer},
 		{"POST /api/players/{slot}/grant", store.PermGrant, a.grant},
+		{"POST /api/players/{slot}/remove-award", store.PermGrant, a.removeAward},
+		{"POST /api/players/{slot}/kill", store.PermKill, a.kill},
 		{"GET /api/blocks", store.PermBlock, func(*ctx) (any, error) { return a.Store.Blocks() }},
 		{"POST /api/blocks", store.PermBlock, a.blockID},
 		{"DELETE /api/blocks/{hash}", store.PermBlock, a.unblock},
@@ -776,7 +778,7 @@ func (a *API) deletePreset(c *ctx) (any, error) {
 
 // players shows client IDs, so it needs one of the permissions that use them.
 func (a *API) players(c *ctx) (any, error) {
-	if !c.user.Can(store.PermKick) && !c.user.Can(store.PermBlock) && !c.user.Can(store.PermGrant) && !c.user.Can(store.PermAccounts) {
+	if !c.user.Can(store.PermKick) && !c.user.Can(store.PermBlock) && !c.user.Can(store.PermGrant) && !c.user.Can(store.PermKill) && !c.user.Can(store.PermAccounts) {
 		return nil, denied(store.PermKick)
 	}
 	return a.Server.Players(), nil
@@ -786,8 +788,9 @@ type playerAction struct {
 	Name    string `json:"name"`
 	Reason  string `json:"reason"`
 	Seconds int64  `json:"seconds"` // for block: 0 means until unblocked
-	Item    string `json:"item"`    // for grant: hero or award-weapon
-	Keep    bool   `json:"keep"`    // for award-weapon: until the map ends
+	Item    string `json:"item"`    // for grant: hero or award
+	Award   string `json:"award"`   // its name, "all" or "weapon" (that of their class)
+	Keep    bool   `json:"keep"`    // for award: until the map ends
 }
 
 func (p playerAction) duration() (time.Duration, error) {
@@ -873,20 +876,49 @@ func (a *API) grant(c *ctx) (any, error) {
 	}
 	var msg, word string
 	switch in.Item {
-	case "award-weapon":
-		word = server.AwardWord(in.Keep)
-		msg, err = a.Server.Award(slot, in.Name, in.Keep)
+	case "award":
+		var aw server.Award
+		if aw, err = server.FindAward(in.Award); err != nil {
+			return nil, bad("%v", err)
+		}
+		word = aw.GiveWord(in.Keep)
+		msg, err = a.Server.Give(slot, in.Name, aw, in.Keep)
 	case "hero":
 		word = server.HeroWord
 		msg, err = a.Server.OfferHero(slot, in.Name)
 	default:
-		err = bad("the item must be award-weapon or hero")
+		err = bad("the item must be award or hero")
 	}
 	if err != nil {
 		return nil, err
 	}
 	a.audit(c, word, in.Name, in.Reason)
 	return map[string]any{"ok": true, "message": msg}, nil
+}
+
+func (a *API) removeAward(c *ctx) (any, error) {
+	slot, in, err := target(c)
+	if err != nil {
+		return nil, err
+	}
+	aw, err := server.FindAward(in.Award)
+	if err != nil {
+		return nil, bad("%v", err)
+	}
+	msg, err := a.Server.Remove(slot, in.Name, aw)
+	if err != nil {
+		return nil, err
+	}
+	a.audit(c, aw.RemoveWord(), in.Name, in.Reason)
+	return map[string]any{"ok": true, "message": msg}, nil
+}
+
+func (a *API) kill(c *ctx) (any, error) {
+	slot, in, err := target(c)
+	if err != nil {
+		return nil, err
+	}
+	return a.finish(c, a.Server.Kill(slot, in.Name), "kill", in.Name, in.Reason)
 }
 
 func (a *API) message(c *ctx) (any, error) {

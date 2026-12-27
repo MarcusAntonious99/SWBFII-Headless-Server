@@ -381,18 +381,49 @@ func TestAwardFromChat(t *testing.T) {
 	r.g.Join("Road Map", sim.Hash("a"), "CIS")
 	r.tick()
 	for _, c := range []struct{ speaker, text, want string }{
-		{"Mark", "", "Mark has the award weapon of their class for this life."},
+		{"Mark", "", "Mark has the award weapon of their class for one life."},
 		{"Mark", "map", "Mark has the award weapon of their class until the map ends."},
-		{"Mark", "road map", "Road Map has the award weapon of their class for this life."},
-		{"Mark", "road", "Road Map has the award weapon of their class for this life."},
+		{"Mark", "road map", "Road Map has the award weapon of their class for one life."},
+		{"Mark", "road", "Road Map has the award weapon of their class for one life."},
 		{"Mark", "mark map", "Mark has the award weapon of their class until the map ends."},
 		{"Mark", "road map map", "Road Map has the award weapon of their class until the map ends."},
+		{"Mark", "guardian", "Mark has Guardian for one life."},
+		{"Mark", "road map war hero map", "Road Map has War Hero until the map ends."},
+		{"Mark", "road ALL", "Road Map has all awards that work for their class for one life."},
+		{"Mark", "road sharpshooter", ""},
 		{"Mark", "nobody", ""},
 		{"Mark", "a", ""}, // fits both
 		{"Road Map", "", ""},
 	} {
 		if msg, err := r.awardChat(c.speaker, c.text); msg != c.want || (err == nil) != (c.want != "") {
 			t.Errorf("%q: %q %v", c.text, msg, err)
+		}
+	}
+}
+
+func TestRemoveAndKillFromChat(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, nil)
+	_, err := r.st.CreateFirstAdmin("mark", "password1")
+	r.ok(err)
+	r.ok(r.st.Link("mark", sim.Hash("m")))
+	r.g.Join("Mark", sim.Hash("m"), "Rep")
+	r.g.Join("Rex", sim.Hash("a"), "CIS")
+	r.tick()
+	for _, c := range []struct {
+		do                  func(string, string) (string, error)
+		speaker, text, want string
+	}{
+		{r.unawardChat, "Mark", "", "Mark loses all awards."},
+		{r.unawardChat, "Mark", "rex guardian", "Rex loses Guardian."},
+		{r.unawardChat, "Mark", "rex weapon", ""},
+		{r.unawardChat, "Rex", "", ""},
+		{r.killChat, "Mark", "re", "Rex was killed by the server."},
+		{r.killChat, "Mark", "", ""},
+		{r.killChat, "Rex", "mark", ""},
+	} {
+		if msg, err := c.do(c.speaker, c.text); msg != c.want || (err == nil) != (c.want != "") {
+			t.Errorf("%s %q: %q %v", c.speaker, c.text, msg, err)
 		}
 	}
 }

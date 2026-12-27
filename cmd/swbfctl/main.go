@@ -88,7 +88,9 @@ func init() {
 		{"block", "PLAYER|CLIENT-ID [REASON]", "refuse a player until unblocked", 1, onPlayer("block", false)},
 		{"unblock", "PLAYER|CLIENT-ID", "lift a block or timeout", 1, unblock},
 		{"blocks", "", "blocks and timeouts", 0, table("GET", "/api/blocks", "name hash until by reason")},
-		{"award", "PLAYER [map]", "give the award weapon of their class, for one life or until the map ends", 1, award},
+		{"award", "PLAYER [AWARD|all] [map]", "give an award (default: the weapon of their class) for one life or until the map ends", 1, award},
+		{"unaward", "PLAYER [AWARD]", "remove an award, or all of them", 1, unaward},
+		{"kill", "PLAYER [REASON]", "kill a player; counts like a suicide", 1, onPlayer("kill", false)},
 		{"hero", "PLAYER", "offer them the hero of their side; they have 30 seconds to accept", 1, hero},
 		{"say", "TEXT", "send a server message", 1, func(c *client, a []string) error {
 			return c.do("POST", "/api/message", obj{"text": strings.Join(a, " ")})
@@ -1060,22 +1062,31 @@ func duration(s string) (int64, error) {
 }
 
 func award(c *client, a []string) error {
-	if len(a) > 1 && a[1] != "map" {
-		return fmt.Errorf("unknown argument %q; put a name with spaces in quotes", a[1])
+	what := a[1:]
+	keep := len(what) > 0 && what[len(what)-1] == "map"
+	if keep {
+		what = what[:len(what)-1]
 	}
-	return give(c, a[0], obj{"item": "award-weapon", "keep": len(a) > 1})
+	return give(c, a[0], obj{"item": "award", "award": cmp.Or(strings.Join(what, " "), "weapon"), "keep": keep})
+}
+
+func unaward(c *client, a []string) error {
+	return onOne(c, a[0], "remove-award", obj{"award": cmp.Or(strings.Join(a[1:], " "), "all")})
 }
 
 func hero(c *client, a []string) error { return give(c, strings.Join(a, " "), obj{"item": "hero"}) }
 
-func give(c *client, name string, in obj) error {
+func give(c *client, name string, in obj) error { return onOne(c, name, "grant", in) }
+
+// onOne prints the message that comes back.
+func onOne(c *client, name, action string, in obj) error {
 	p, err := c.findPlayer(name)
 	if err != nil {
 		return err
 	}
 	in["name"] = p.Name
 	var v obj
-	if err := c.call("POST", fmt.Sprintf("/api/players/%d/grant", p.Slot), in, &v); err != nil {
+	if err := c.call("POST", fmt.Sprintf("/api/players/%d/%s", p.Slot, action), in, &v); err != nil {
 		return err
 	}
 	if c.json {

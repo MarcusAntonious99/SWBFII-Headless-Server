@@ -96,7 +96,7 @@ void rcon_broadcast(const char *row)
 static int main_thread_only(const char *command)
 {
     return strncmp(command, "/lua ", 5) == 0 || strncmp(command, "/livemap", 8) == 0 || strncmp(command, "/award ", 7) == 0 ||
-           strncmp(command, "/hero ", 6) == 0;
+           strncmp(command, "/unaward ", 9) == 0 || strncmp(command, "/kill ", 6) == 0 || strncmp(command, "/hero ", 6) == 0;
 }
 
 static void execute(const char *command, char *out)
@@ -110,7 +110,15 @@ static void execute(const char *command, char *out)
         if (game_lua(command + 5, strlen(command + 5), out, RESPONSE_MAX) == 0 && !*out)
             strcpy(out, "ok");
     } else if (strncmp(command, "/award ", 7) == 0) { /* ours */
-        game_award(atoi(command + 7), strstr(command, " map") != NULL, out);
+        char what[8] = "";
+        sscanf(command + 7, "%*d %7s", what);
+        game_award(atoi(command + 7), what, strstr(command, " map") != NULL, out);
+    } else if (strncmp(command, "/unaward ", 9) == 0) { /* ours */
+        char what[8] = "";
+        sscanf(command + 9, "%*d %7s", what);
+        game_unaward(atoi(command + 9), what, out);
+    } else if (strncmp(command, "/kill ", 6) == 0) { /* ours */
+        game_kill(atoi(command + 6), out);
     } else if (strncmp(command, "/hero ", 6) == 0) { /* ours */
         if (strstr(command, " other"))
             game_other_hero(atoi(command + 6), out);

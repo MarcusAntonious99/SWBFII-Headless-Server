@@ -135,7 +135,7 @@ const pages = {
   overview: { title: "Overview", show: () => true, view: overview, live: true },
   livemap: { title: "Live map", show: () => can("maps.current"), view: liveMapPage, live: true, every: 1000 },
   maps: { title: "Maps", show: () => can("maps.view"), view: mapsPage, live: true },
-  players: { title: "Players", show: () => can("players.kick") || can("players.block") || can("players.grant"), view: playersPage, live: true },
+  players: { title: "Players", show: () => can("players.kick") || can("players.block") || can("players.grant") || can("players.kill"), view: playersPage, live: true },
   stats: { title: "Stats", show: () => can("stats.own") || can("stats.others"), view: statsPage },
   settings: { title: "Server settings", show: () => can("server.control"), view: settingsPage },
   accounts: { title: "Accounts", show: () => can("accounts.manage"), view: accountsPage },
@@ -353,6 +353,10 @@ async function mapsPage() {
 }
 
 const durations = [["600", "10 minutes"], ["3600", "1 hour"], ["86400", "1 day"], ["604800", "1 week"], ["2592000", "30 days"]];
+const awards = [["gunslinger", "Gunslinger: better pistol"], ["frenzy", "Frenzy: better rifle"], ["demolition", "Demolition: better rocket launcher"],
+  ["marksman", "Marksman: better sniper rifle"], ["regulator", "Regulator: better shotgun"], ["technician", "Technician: vehicles repair themselves"],
+  ["endurance", "Endurance: energy returns faster"], ["guardian", "Guardian: takes half the damage"], ["warhero", "War Hero: deals more damage"]];
+const awardField = (first) => field("Award", h("select", { name: "award" }, [...first, ...awards].map(([v, t]) => h("option", { value: v }, t))));
 const reason = () => field("Reason (optional)", h("input", { name: "reason", maxLength: 200 }));
 
 async function playersPage() {
@@ -365,11 +369,14 @@ async function playersPage() {
       h("span", {},
         can("players.kick") && [small("Swap team", () => send(p, "swap", "Team swapped")({})), " ",
           small("Kick", () => openDialog(`Kick ${p.name}?`, "They can rejoin right away.", [reason()], "Kick", send(p, "kick", "Kicked"))), " "],
-        can("players.grant") && [small("Award weapon", () => openDialog(`Give ${p.name} an award weapon?`, "They get the one that fits their class.",
-          [field("How long", h("select", { name: "keep" }, h("option", { value: "" }, "For one life"), h("option", { value: "1" }, "Until the map ends")))],
-          "Give", (v) => act("POST", `/players/${p.slot}/grant`, { name: p.name, item: "award-weapon", keep: !!v.keep }))), " ",
+        can("players.grant") && [small("Give award", () => openDialog(`Give ${p.name} an award?`, "",
+          [awardField([["weapon", "Award weapon of their class"], ["all", "All that work for their class"]]), field("How long", h("select", { name: "keep" }, h("option", { value: "" }, "For one life"), h("option", { value: "1" }, "Until the map ends")))],
+          "Give", (v) => act("POST", `/players/${p.slot}/grant`, { name: p.name, item: "award", award: v.award, keep: !!v.keep }))), " ",
+          small("Remove award", () => openDialog(`Remove an award from ${p.name}?`, "They can earn it again.", [awardField([["all", "All awards"]])], "Remove",
+            (v) => act("POST", `/players/${p.slot}/remove-award`, { name: p.name, award: v.award }))), " ",
           small("Hero", () => openDialog(`Offer ${p.name} the hero of their side?`, "They have 30 seconds to accept.", [], "Offer",
             () => act("POST", `/players/${p.slot}/grant`, { name: p.name, item: "hero" }))), " "],
+        can("players.kill") && [small("Kill", () => openDialog(`Kill ${p.name}?`, "It counts as a death and costs them 1 point.", [reason()], "Kill", send(p, "kill", "Killed")), "danger"), " "],
         can("players.block") && p.id_ok && [
           small("Timeout", () => openDialog(`Time out ${p.name}?`, "They are removed and can't rejoin until it ends.",
             [field("For", h("select", { name: "seconds" }, durations.map(([v, t]) => h("option", { value: v }, t)))), reason()], "Time out", send(p, "block", "Timed out"))), " ",
