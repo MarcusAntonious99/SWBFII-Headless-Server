@@ -10,6 +10,7 @@
  * Environment:
  *   SWBF_RCON_PORT   TCP port on 127.0.0.1; no remote console without it
  *   SWBF_LAN_IP      address the game should take for this machine's own
+ *   SWBF_JOIN_FROM   who may join: lan, tailscale (the default) or anyone
  *   SWBF_PLUGIN_LOG  log file (Windows or Unix path)
  */
 #include "plugin.h"

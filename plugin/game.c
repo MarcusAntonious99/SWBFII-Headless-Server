@@ -130,6 +130,55 @@ static void jump_to(DWORD va, void *target)
     patch(va, code, sizeof code);
 }
 
+/* In LAN mode the game stops itself when a player from any but a private
+ * address gets a slot. Leave out that check, and drop the requests of those who
+ * may not join before they get so far, in a function that both kinds of
+ * request pass and that does nothing by itself. */
+#define JOIN_CHECK 0x005D885B   /* jz to an int3 */
+#define JOIN_REQUEST 0x005DD580 /* cdecl(source, packet), 1 drops the packet */
+#define SOURCE_RECORD 0x005B3CF0 /* fastcall(source), has the address at 0xC */
+#define LAN_MODE 0x01FA39C5     /* BYTE */
+
+static enum { FROM_TAILSCALE, FROM_LAN, FROM_ANYONE } join_from;
+
+static int may_join(DWORD ip)
+{
+    BYTE a = (BYTE)(ip >> 24), b = (BYTE)(ip >> 16);
+    if (join_from == FROM_ANYONE || a == 10 || a == 127 || (a == 172 && b >= 16 && b < 32) || (a == 192 && b == 168) ||
+        (a == 169 && b == 254))
+        return 1;
+    return join_from == FROM_TAILSCALE && a == 100 && b >= 64 && b < 128;
+}
+
+static int __cdecl join_request(void *source, void *packet)
+{
+    (void)packet;
+    if (!*(const volatile BYTE *)VA(LAN_MODE))
+        return 0;
+    const BYTE *record = ((const BYTE *(__attribute__((fastcall)) *)(void *))VA(SOURCE_RECORD))(source);
+    if (!record)
+        return 1;
+    const BYTE *at = record + 0xC;
+    DWORD ip = (DWORD)at[0] << 24 | (DWORD)at[1] << 16 | (DWORD)at[2] << 8 | at[3];
+    if (may_join(ip))
+        return 0;
+    static DWORD last; /* they try again every few seconds */
+    if (ip != last)
+        log_line("ignored a join request from %u.%u.%u.%u", at[0], at[1], at[2], at[3]);
+    last = ip;
+    return 1;
+}
+
+static void join_init(void)
+{
+    static const BYTE nops[] = {0x90, 0x90};
+    char from[16] = "";
+    GetEnvironmentVariableA("SWBF_JOIN_FROM", from, sizeof from);
+    join_from = strcmp(from, "lan") == 0 ? FROM_LAN : strcmp(from, "anyone") == 0 ? FROM_ANYONE : FROM_TAILSCALE;
+    patch(JOIN_CHECK, nops, sizeof nops);
+    jump_to(JOIN_REQUEST, (void *)join_request);
+}
+
 static void other_hero_init(void);
 
 int game_init(void)
@@ -151,6 +200,7 @@ int game_init(void)
     new_bot_aim_rest = VA(NEW_BOT_AIM + 6);
     jump_to(NEW_BOT_AIM, (void *)new_bot_aim);
     other_hero_init();
+    join_init();
 
     /* The re-release checks join passwords against a Galaxy lobby value.
      * Check against the /password switch instead. */

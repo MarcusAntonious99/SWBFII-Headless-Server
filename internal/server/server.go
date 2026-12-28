@@ -227,7 +227,7 @@ func (s *Server) start(resume bool) error {
 	s.running, s.begun = s.settings, s.begun && resume && s.settings.KeepPlaying
 	s.needed = -1 // the plugin must be told once, whatever the game was started with
 	args := s.settings.args(s.adminPW, s.running.needed(s.begun), []string{first})
-	p, err := s.cfg.Launcher.Launch(args, port, s.settings.LanIP)
+	p, err := s.cfg.Launcher.Launch(args, port, s.settings.LanIP, s.settings.JoinFrom)
 	if err != nil {
 		return fail(err)
 	}

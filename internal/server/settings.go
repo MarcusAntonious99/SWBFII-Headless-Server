@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -28,11 +29,14 @@ type Settings struct {
 	// LanIP is the address to advertise to LAN clients. Empty means
 	// that of the network with the default route.
 	LanIP string `json:"lan_ip"`
+	// JoinFrom says whose join requests count: lan, tailscale (and the LAN) or
+	// anyone.
+	JoinFrom string `json:"join_from"`
 }
 
 func DefaultSettings() Settings {
 	return Settings{Name: "Battlefront II", PlayerLimit: 32, MinPlayers: 1, KeepPlaying: true, Bots: -1, Difficulty: 2,
-		Heroes: true, FriendlyFire: true, TickRate: 60, AutoStart: true}
+		Heroes: true, FriendlyFire: true, TickRate: 60, AutoStart: true, JoinFrom: "tailscale"}
 }
 
 func (s Settings) Validate() error {
@@ -59,6 +63,7 @@ func (s Settings) Validate() error {
 	check(s.Difficulty >= 1 && s.Difficulty <= 3, "difficulty: 1 to 3")
 	// The game crashes on purpose at 0 and ignores values below 10.
 	check(s.TickRate >= 10 && s.TickRate <= 100, "tick_rate: 10 to 100")
+	check(slices.Contains([]string{"lan", "tailscale", "anyone"}, s.JoinFrom), "join_from: lan, tailscale (which includes the LAN) or anyone")
 	if s.LanIP != "" {
 		ip, err := netip.ParseAddr(s.LanIP)
 		// The game refuses to host on anything but a private address.

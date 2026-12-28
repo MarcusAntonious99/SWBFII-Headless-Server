@@ -77,7 +77,7 @@ function table(heads, rows, empty) {
 const section = (title, actions, ...body) =>
   h("section", {}, h("div", { class: "head" }, h("h2", {}, title), h("div", { class: "row" }, actions)), body);
 
-const field = (label, input) => h("label", {}, h("span", {}, label), input);
+const field = (label, input, hint) => h("label", {}, h("span", {}, label), input, hint && h("small", { class: "muted" }, hint));
 const check = (label, input) => h("label", { class: "check" }, input, label);
 
 function form(fields, submit, label, extra) {
@@ -414,6 +414,9 @@ async function settingsPage() {
       num("Bots (-1: each map's own number)", "bots", -1, 64),
       field("Difficulty", h("select", { name: "difficulty" }, ["Easy", "Medium", "Hard"].map((t, i) => h("option", { value: i + 1, selected: s.difficulty === i + 1 }, t)))),
       num("Tick rate", "tick_rate", 10, 100), txt("LAN address to advertise (empty: automatic)", "lan_ip", 15),
+      field("Who can join", h("select", { name: "join_from" }, [["lan", "Local network only"], ["tailscale", "Local network and Tailscale"], ["anyone", "Anyone"]]
+        .map(([v, t]) => h("option", { value: v, selected: s.join_from === v }, t))),
+        "With \"Anyone\", only the password and blocks protect the server if its ports are open to the internet."),
       box("Heroes", "heroes"), box("Friendly fire", "friendly_fire"), box("Keep playing when everyone leaves", "keep_playing"), box("Assign teams automatically", "auto_assign"), box("Start the game with the app", "auto_start")),
     async (v, f) => {
       for (const k of ["player_limit", "min_players", "bots", "difficulty", "tick_rate"]) v[k] = Number(v[k]);

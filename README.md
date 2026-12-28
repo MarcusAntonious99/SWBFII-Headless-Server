@@ -6,7 +6,7 @@ You need your own copy of the game. No game files are included here or in the im
 
 ## State of the project
 
-It runs on the real game: it starts without a screen, plays matches with bots, and a real player has played many full matches over the LAN, staying connected from map to map. Installing it on TrueNAS itself has not been tried yet.
+It runs on the real game: it starts without a screen, plays matches with bots, and a real player has played many full matches over the LAN, staying connected from map to map. It runs as an app on TrueNAS 25.10.
 
 These points still have to be settled:
 
@@ -50,6 +50,7 @@ It uses the same API as the web GUI, with the same permission checks. From anoth
 - **Ports:** UDP 3656 and 3658 for the game, TCP 8656 for the web GUI. The remote console listens on 127.0.0.1 only and has a new random password at every start. With host networking, 127.0.0.1 is shared with the host itself.
 - **Access:** only private addresses are accepted. `SWBF_ALLOW_PUBLIC=true` lifts that.
 - **Several networks on the host:** if clients see the server but can't join, set the LAN address in the server settings. Without it, the app announces the address of the network with the default route.
+- **Who can join:** the local network and Tailscale addresses by default. The server settings have a choice for the local network only and one for anyone. Others are ignored.
 - **Settings** apply when the game server next starts. The rotation applies at once.
 - **Loop off:** when the list ends, the last map repeats until you change something.
 - **Deleting the map in play** takes effect when the match ends.

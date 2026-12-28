@@ -30,7 +30,7 @@ type Process interface {
 // Launcher starts game servers: the real one under Wine, or the simulator.
 type Launcher interface {
 	Prepare() error // whatever takes long, called before every Launch
-	Launch(args []string, rconPort int, lanIP string) (Process, error)
+	Launch(args []string, rconPort int, lanIP, joinFrom string) (Process, error)
 }
 
 // SimLauncher runs the simulator inside this process.
@@ -45,7 +45,7 @@ func (p simProcess) Kill() { p.Close() }
 
 func (l SimLauncher) Prepare() error { return nil }
 
-func (l SimLauncher) Launch(args []string, port int, _ string) (Process, error) {
+func (l SimLauncher) Launch(args []string, port int, _, _ string) (Process, error) {
 	g, err := sim.Start(args, fmt.Sprintf("127.0.0.1:%d", port), l.Options)
 	if err != nil {
 		return nil, err
@@ -261,7 +261,7 @@ func mainIP() string {
 	return ""
 }
 
-func (l WineLauncher) Launch(args []string, port int, lanIP string) (Process, error) {
+func (l WineLauncher) Launch(args []string, port int, lanIP, joinFrom string) (Process, error) {
 	run, err := l.prepare()
 	if err != nil {
 		return nil, err
@@ -275,7 +275,7 @@ func (l WineLauncher) Launch(args []string, port int, lanIP string) (Process, er
 	args = append([]string{exeName}, args...)
 	cmd := exec.Command(l.Wine, append(args, l.Extra...)...)
 	cmd.Dir = run
-	cmd.Env = append(l.env(), fmt.Sprintf("SWBF_RCON_PORT=%d", port), "SWBF_LAN_IP="+lanIP, "SWBF_PLUGIN_LOG="+pluginLog)
+	cmd.Env = append(l.env(), fmt.Sprintf("SWBF_RCON_PORT=%d", port), "SWBF_LAN_IP="+lanIP, "SWBF_JOIN_FROM="+joinFrom, "SWBF_PLUGIN_LOG="+pluginLog)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	pr, pw := io.Pipe()
 	cmd.Stdout, cmd.Stderr = pw, pw

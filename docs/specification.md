@@ -1,11 +1,12 @@
 # SWBF II (2005) Dedicated Server: Specification
 
-Draft v0.7 · December 27, 2026
+Draft v0.8 · December 28, 2026
 
 Changes since v0.1:
 
 - Default permissions: five toggles added, for kick and swap team, server messages, rotation presets, logs and admin history, and backups.
 - GAM-2: two settings added, the number of players needed to start and whether matches go on when everyone has left.
+- NET-8: a setting for who can join, by network address.
 - INT-5, INT-6: a live map tab with command posts, and with player and bot positions behind a permission of their own.
 - INT-7: team colors on the live map, set for everyone by accounts with a permission of their own.
 - ADM-6: heroes are given through the game's own offer, also from game chat.
@@ -59,6 +60,7 @@ The web GUI and the terminal tool (working name `swbfctl`) are both clients of t
 | NET-5 | Steam version clients shall be able to join the session. The disc version is out of scope for now. | M |
 | NET-6 | GOG version clients should be able to join the same session. | S |
 | NET-7 | Remote players shall be able to join over the internet. Not part of the first version. | G |
+| NET-8 | A server setting decides who can join: the local network only, the local network and Tailscale (the default), or anyone. A join request from any other address is ignored. Whatever is chosen, a join request can't stop the server. A change applies when the game server next starts, like most other settings. | S |
 | GAM-1 | An authorized user shall start, stop and restart the game server. | M |
 | GAM-2 | Server name, password, player limit, bot count, difficulty, heroes, friendly fire, tick rate, the number of players needed to start, and whether matches go on when everyone has left shall be configurable. | M |
 

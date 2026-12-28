@@ -322,7 +322,7 @@ func TestSettings(t *testing.T) {
 	}
 	for _, f := range []func(*Settings){
 		func(s *Settings) { s.Name = "/adminpw x" }, func(s *Settings) { s.Name = `a" /x` },
-		func(s *Settings) { s.TickRate = 0 }, func(s *Settings) { s.LanIP = "8.8.8.8" },
+		func(s *Settings) { s.TickRate = 0 }, func(s *Settings) { s.LanIP = "8.8.8.8" }, func(s *Settings) { s.JoinFrom = "" },
 		func(s *Settings) { s.PlayerLimit = 65 },
 	} {
 		b := s
