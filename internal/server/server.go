@@ -493,7 +493,13 @@ func (s *Server) listen(rc *rcon.Client) {
 			case rcon.EventGameEnded:
 				s.mu.Lock()
 				s.finishMatch()
+				players, on := slices.Clone(s.players), s.running.BalanceTeams
 				s.mu.Unlock()
+				if on {
+					if err := s.balance(rc, players); err != nil {
+						log.Printf("could not balance the teams: %v", err)
+					}
+				}
 			case rcon.EventChat:
 				log.Printf("chat: %s: %s", ev.Name, redactCode(ev.Text))
 				s.handleChat(ev)
@@ -819,12 +825,14 @@ type PlayerInfo struct {
 }
 
 // goodID reports whether a player's client ID is usable. Called with mu held.
-func (s *Server) goodID(p rcon.Player) bool {
+func (s *Server) goodID(p rcon.Player) bool { return usableID(p, s.players) }
+
+func usableID(p rcon.Player, players []rcon.Player) bool {
 	if p.Hash == "" || strings.Trim(p.Hash, "0") == "" {
 		return false
 	}
 	n := 0
-	for _, o := range s.players {
+	for _, o := range players {
 		if o.Hash == p.Hash {
 			n++
 		}

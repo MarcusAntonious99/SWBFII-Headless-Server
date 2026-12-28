@@ -142,6 +142,7 @@ void rcon_pump(void)
     inside = 1;
     game_award_step();
     game_hero_step();
+    game_sides_step();
     if (job_state == WAITING) {
         EnterCriticalSection(&job_lock);
         if (job_state == WAITING) {
@@ -159,6 +160,12 @@ static void run(const char *command, char *out)
 {
     EnterCriticalSection(&command_lock);
     out[0] = 0;
+    if (strncmp(command, "/sides ", 7) == 0) { /* ours; comes between maps, when the main thread is busy */
+        game_sides(command + 7);
+        strcpy(out, "ok");
+        LeaveCriticalSection(&command_lock);
+        return;
+    }
     if (GetTickCount() - last_pump > NO_PUMP_MS) {
         if (main_thread_only(command))
             strcpy(out, "busy");

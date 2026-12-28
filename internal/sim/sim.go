@@ -332,10 +332,22 @@ func yes(b bool) string {
 func (g *Game) command(line string) (rows []string, after func()) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	cmd, arg, _ := strings.Cut(line, " ")
+	if cmd == "sides" { // between maps, like the plugin's
+		one, two, _ := strings.Cut(arg, " ")
+		for i := range g.players {
+			p := &g.players[i]
+			if slot := strconv.Itoa(p.Slot); slices.Contains(strings.Split(one, ","), slot) {
+				p.Team = "Rep"
+			} else if slices.Contains(strings.Split(two, ","), slot) {
+				p.Team = "CIS"
+			}
+		}
+		return []string{"ok"}, nil
+	}
 	if time.Now().Before(g.loadUntil) {
 		return []string{"busy"}, nil
 	}
-	cmd, arg, _ := strings.Cut(line, " ")
 	switch cmd {
 	case "status":
 		var side [2]int

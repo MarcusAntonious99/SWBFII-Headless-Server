@@ -585,6 +585,14 @@ type MatchPlayer struct {
 	Quit, Won            bool
 }
 
+// AverageScore is a player's average over all their saved matches; ok is false
+// if there are none.
+func (s *Store) AverageScore(hash string) (avg float64, ok bool, err error) {
+	var v sql.NullFloat64
+	err = s.db.QueryRow("SELECT avg(score) FROM match_players WHERE hash=?", hash).Scan(&v)
+	return v.Float64, v.Valid, err
+}
+
 func (s *Store) SaveMatch(m Match) error {
 	return s.tx(func(tx *sql.Tx) error {
 		r, err := tx.Exec("INSERT INTO matches (map,started,ended,score1,score2,tickets1,tickets2,winner) VALUES (?,?,?,?,?,?,?,?)",

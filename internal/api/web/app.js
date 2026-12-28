@@ -419,10 +419,10 @@ async function settingsPage() {
       field("Who can join", h("select", { name: "join_from" }, [["lan", "Local network only"], ["tailscale", "Local network and Tailscale"], ["anyone", "Anyone"]]
         .map(([v, t]) => h("option", { value: v, selected: s.join_from === v }, t))),
         "With \"Anyone\", only the password and blocks protect the server if its ports are open to the internet."),
-      box("Heroes", "heroes"), box("Friendly fire", "friendly_fire"), box("Keep playing when everyone leaves", "keep_playing"), box("Assign teams automatically", "auto_assign"), box("Start the game with the app", "auto_start")),
+      box("Heroes", "heroes"), box("Friendly fire", "friendly_fire"), box("Keep playing when everyone leaves", "keep_playing"), box("Assign teams automatically", "auto_assign"), box("Balance teams between maps (needs automatic teams)", "balance_teams"), box("Start the game with the app", "auto_start")),
     async (v, f) => {
       for (const k of ["player_limit", "min_players", "bots", "difficulty", "tick_rate"]) v[k] = Number(v[k]);
-      for (const k of ["heroes", "friendly_fire", "keep_playing", "auto_assign", "auto_start"]) v[k] = f[k].checked;
+      for (const k of ["heroes", "friendly_fire", "keep_playing", "auto_assign", "balance_teams", "auto_start"]) v[k] = f[k].checked;
       try { await api("PUT", "/settings", v); toast("Saved. Restart the server to apply."); } catch (e) { toast(e.message, true); }
     }, "Save"));
 }

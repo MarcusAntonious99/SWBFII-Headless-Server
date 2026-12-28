@@ -258,6 +258,7 @@ static DWORD WINAPI watch(void *arg)
     for (;;) {
         int ended = game_ended(), steps = game_steps();
         if (ended && !was_ended) {
+            game_sides("- -"); /* they were for the match that ended */
             rcon_broadcast("Game has ended");
             lifted = 1;
         }

@@ -125,6 +125,9 @@ void game_kill(int slot, char *out) { strcpy(out, slot != 1 ? "gone" : "killed")
 
 void game_award_step(void) {}
 
+void game_sides_step(void) {}
+void game_sides(const char *slots) { log_line("sides %s", slots); }
+
 void game_hero(int slot, char *out) { strcpy(out, slot != 1 ? "gone" : "taken"); }
 
 void game_other_hero(int slot, char *out) { strcpy(out, slot != 1 ? "gone" : "later"); }

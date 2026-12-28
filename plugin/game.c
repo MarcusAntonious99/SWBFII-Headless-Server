@@ -10,6 +10,7 @@
 
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <wincrypt.h>
 
@@ -167,6 +168,39 @@ static int __cdecl join_request(void *source, void *packet)
         log_line("ignored a join request from %u.%u.%u.%u", at[0], at[1], at[2], at[3]);
     last = ip;
     return 1;
+}
+
+/* Balancing the teams. At every map the game puts a player on a side when they
+ * have finished loading: side 1 if it has fewer players, else side 2. A side
+ * planned for them goes first. It isn't used up, because a player who is still
+ * loading the last map gets a side for that one first. */
+static volatile BYTE planned[64]; /* by slot from 0: 1, 2 or 0 for none */
+
+void game_sides(const char *slots)
+{
+    BYTE plan[64] = {0};
+    for (int side = 1; side <= 2; side++) {
+        for (; *slots && *slots != ' '; slots++) {
+            int slot = atoi(slots);
+            if (slot >= 1 && slot <= 64)
+                plan[slot - 1] = (BYTE)side;
+            slots += strcspn(slots, ", ");
+            if (*slots != ',')
+                break;
+        }
+        slots += strcspn(slots, " ");
+        slots += *slots == ' ';
+    }
+    for (int i = 0; i < 64; i++)
+        planned[i] = plan[i];
+}
+
+/* Whoever takes the slot of a player who left has no part in the plan. */
+void game_sides_step(void)
+{
+    for (int i = 0; i < 64; i++)
+        if (planned[i] && !((const volatile BYTE *)VA(CONNECTED))[i * 0x60])
+            planned[i] = 0;
 }
 
 static void join_init(void)

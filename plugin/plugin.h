@@ -41,6 +41,11 @@ void game_unaward(int slot, const char *what, char *out);
 void game_kill(int slot, char *out);
 /* Gives awards again after a respawn. Call often, main thread only. */
 void game_award_step(void);
+/* Which players start the next map on which side: "SLOTS SLOTS", comma lists for
+ * side 1 and side 2, "-" for none. It replaces the earlier call and holds until
+ * the player leaves. All others go where the game puts them. Any thread. */
+void game_sides(const char *slots);
+void game_sides_step(void); /* forgets those who left; call often */
 /* Offers a player the hero of their side. Says offered, accepted, gone, off,
  * none or taken. Main thread only. */
 void game_hero(int slot, char *out);

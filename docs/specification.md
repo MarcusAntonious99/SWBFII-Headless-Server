@@ -1,6 +1,6 @@
 # SWBF II (2005) Dedicated Server: Specification
 
-Draft v0.11 · December 28, 2026
+Draft v0.12 · December 28, 2026
 
 Changes since v0.1:
 
@@ -10,6 +10,7 @@ Changes since v0.1:
 - INT-5, INT-6: a live map tab with command posts, and with player and bot positions behind a permission of their own.
 - INT-7: team colors on the live map, set for everyone by accounts with a permission of their own.
 - GAM-3, GAM-4: settings for automatic team assignment, starting with the app, and the address to announce.
+- GAM-5: balancing the teams between maps.
 - ACC-8: accounts that manage accounts can link a client without the chat code.
 - ACC-10: nicknames for accounts, which work in admin commands.
 - ADM-6: heroes are given through the game's own offer, also from game chat. The other side's hero can be chosen too.
@@ -72,6 +73,7 @@ The web GUI and the terminal tool (working name `swbfctl`) are both clients of t
 | GAM-2 | Server name, password, player limit, bot count, difficulty, heroes, friendly fire, tick rate, the number of players needed to start, and whether matches go on when everyone has left shall be configurable. | M |
 | GAM-3 | The server settings can have the game assign teams automatically (off by default) and start the game server together with the app (on by default). | S |
 | GAM-4 | The LAN address that the game server announces to clients can be set. Without it, the server uses the address of the network that has the default route. | S |
+| GAM-5 | Optionally, teams are balanced between maps. Off by default, and it needs automatic team assignment. When a match ends, the players are divided for the next map so that the teams differ by at most one player and their average points per match are as close as possible. The average comes from all of a player’s saved matches, with or without an account. A player without saved matches counts as average for that group. Bots don’t count. Someone who joins later goes to the side with fewer players, as the game does by itself. Balancing never changes teams during a match. A manual swap still works and lasts until the next map. | S |
 
 ## Interfaces
 

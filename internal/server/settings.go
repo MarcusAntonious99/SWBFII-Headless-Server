@@ -24,6 +24,8 @@ type Settings struct {
 	Heroes       bool `json:"heroes"`
 	FriendlyFire bool `json:"friendly_fire"`
 	AutoAssign   bool `json:"auto_assign"`
+	// BalanceTeams divides the players for every next map; see balance.go.
+	BalanceTeams bool `json:"balance_teams"`
 	TickRate     int  `json:"tick_rate"`
 	AutoStart    bool `json:"auto_start"`
 	// LanIP is the address to advertise to LAN clients. Empty means
@@ -61,6 +63,7 @@ func (s Settings) Validate() error {
 	check(s.MinPlayers >= 0 && s.MinPlayers <= s.PlayerLimit, "min_players: 0 to the player limit")
 	check(s.Bots >= -1 && s.Bots <= 64, "bots: 0 to 64, or -1 for each map's own number")
 	check(s.Difficulty >= 1 && s.Difficulty <= 3, "difficulty: 1 to 3")
+	check(!s.BalanceTeams || s.AutoAssign, "balance_teams: works only when teams are assigned automatically (auto_assign)")
 	// The game crashes on purpose at 0 and ignores values below 10.
 	check(s.TickRate >= 10 && s.TickRate <= 100, "tick_rate: 10 to 100")
 	check(slices.Contains([]string{"lan", "tailscale", "anyone"}, s.JoinFrom), "join_from: lan, tailscale (which includes the LAN) or anyone")
