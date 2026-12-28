@@ -47,7 +47,7 @@ It uses the same API as the web GUI, with the same permission checks. From anoth
 ## Good to know
 
 - **Ports:** UDP 3656 and 3658 for the game, TCP 8656 for the web GUI. The remote console listens on 127.0.0.1 only and has a new random password at every start. With host networking, 127.0.0.1 is shared with the host itself.
-- **Access:** only private addresses are accepted. `SWBF_ALLOW_PUBLIC=true` lifts that.
+- **Access:** the web GUI accepts only the local network and Tailscale addresses. `SWBF_ALLOW_PUBLIC=true` lifts that.
 - **Several networks on the host:** if clients see the server but can't join, set the LAN address in the server settings. Without it, the app announces the address of the network with the default route.
 - **Who can join:** the local network and Tailscale addresses by default. The server settings have a choice for the local network only and one for anyone. Others are ignored.
 - **Settings** apply when the game server next starts. The rotation applies at once.

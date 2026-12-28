@@ -138,6 +138,7 @@ func init() {
 		}},
 		{"backup list", "", "list backups", 0, table("GET", "/api/backups", "file size time")},
 		{"backup create", "", "back up the database and settings", 0, act("POST", "/api/backups")},
+		{"backup download", "FILE [TARGET]", "save a backup on this computer, in the current folder by default", 1, downloadBackup},
 		{"backup restore", "FILE", "go back to a backup; everybody is logged out", 1, named("POST", "/api/backups/", "/restore")},
 	}
 }
@@ -345,6 +346,37 @@ func (c *client) raw(path string) error {
 	defer res.Body.Close()
 	_, err = io.Copy(os.Stdout, res.Body)
 	return err
+}
+
+// downloadBackup never writes over a file. Only the owner can read the new one,
+// because a backup holds the hashed passwords.
+func downloadBackup(c *client, a []string) error {
+	to := filepath.Base(a[0])
+	if len(a) > 1 {
+		to = a[1]
+		if i, err := os.Stat(to); err == nil && i.IsDir() {
+			to = filepath.Join(to, filepath.Base(a[0]))
+		}
+	}
+	res, err := c.request("GET", "/api/backups/"+url.PathEscape(a[0]), nil)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	f, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(f, res.Body)
+	if err := errors.Join(err, f.Close()); err != nil {
+		os.Remove(to)
+		return err
+	}
+	if c.json {
+		return printJSON(obj{"file": to})
+	}
+	fmt.Println("saved as", to)
+	return nil
 }
 
 // do runs an action and prints a short confirmation.

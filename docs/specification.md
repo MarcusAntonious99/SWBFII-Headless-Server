@@ -1,6 +1,6 @@
 # SWBF II (2005) Dedicated Server: Specification
 
-Draft v0.10 · December 28, 2026
+Draft v0.11 · December 28, 2026
 
 Changes since v0.1:
 
@@ -9,10 +9,16 @@ Changes since v0.1:
 - NET-8: a setting for who can join, by network address.
 - INT-5, INT-6: a live map tab with command posts, and with player and bot positions behind a permission of their own.
 - INT-7: team colors on the live map, set for everyone by accounts with a permission of their own.
+- GAM-3, GAM-4: settings for automatic team assignment, starting with the app, and the address to announce.
+- ACC-8: accounts that manage accounts can link a client without the chat code.
 - ACC-10: nicknames for accounts, which work in admin commands.
 - ADM-6: heroes are given through the game's own offer, also from game chat. The other side's hero can be chosen too.
 - ADM-7: any award that can be earned in a match instead of an elite rifle, one or all at once, for one life or until the map ends, also from game chat. Awards can be removed too.
 - ADM-8: killing a player, behind a permission of its own.
+- ADM-2: a player who isn’t connected can be blocked by client ID.
+- OPS-2: the web GUI also accepts Tailscale addresses.
+- OPS-3: how often backups are made, how many are kept, and downloading them.
+- CFG-1 to CFG-5: a new section for the settings in the app’s YAML.
 - MAP-7: when loop is off, the last map repeats.
 - MAP-10: voting for the next map, as a stretch goal.
 
@@ -64,6 +70,8 @@ The web GUI and the terminal tool (working name `swbfctl`) are both clients of t
 | NET-8 | A server setting decides who can join: the local network only, the local network and Tailscale (the default), or anyone. A join request from any other address is ignored. Whatever is chosen, a join request can't stop the server. A change applies when the game server next starts, like most other settings. | S |
 | GAM-1 | An authorized user shall start, stop and restart the game server. | M |
 | GAM-2 | Server name, password, player limit, bot count, difficulty, heroes, friendly fire, tick rate, the number of players needed to start, and whether matches go on when everyone has left shall be configurable. | M |
+| GAM-3 | The server settings can have the game assign teams automatically (off by default) and start the game server together with the app (on by default). | S |
+| GAM-4 | The LAN address that the game server announces to clients can be set. Without it, the server uses the address of the network that has the default route. | S |
 
 ## Interfaces
 
@@ -88,7 +96,7 @@ The web GUI and the terminal tool (working name `swbfctl`) are both clients of t
 | ACC-5 | Admins shall have all features by default. | M |
 | ACC-6 | An account may optionally be linked to one or more client IDs. | M |
 | ACC-7 | Linked accounts shall store leaderboard stats for those IDs. | M |
-| ACC-8 | Linking shall be verified by typing a one-time code in game chat. | S |
+| ACC-8 | An account’s owner links it by typing a one-time code in game chat. Accounts with the permission to manage accounts can also link or unlink a client ID directly, without a code. | S |
 | ACC-9 | Passwords shall be stored hashed, first run shall force an admin password, and the last admin cannot be removed. | M |
 | ACC-10 | An account can have a nickname. In admin commands, from game chat, the terminal or the web GUI, it stands for the connected player linked to that account. Everyone can set their own, and accounts with the permission to manage accounts can set anyone’s. A nickname can’t be the same as another account’s name or nickname, or the in-game name of any other player the server has seen. If a connected player’s in-game name is the same as a nickname, the command goes to the player with that in-game name. The Players page shows the nickname beside the player’s name. A new nickname works right away. | S |
 
@@ -142,7 +150,7 @@ The web GUI and the terminal tool (working name `swbfctl`) are both clients of t
 | ID | Requirement | Priority |
 | --- | --- | --- |
 | ADM-1 | Timeout: remove a player and refuse rejoining for a set duration. | M |
-| ADM-2 | Block: refuse a player until unblocked. | M |
+| ADM-2 | Block: refuse a player until unblocked. A player who isn’t connected can be blocked, or timed out, by their client ID. | M |
 | ADM-3 | Unblock: lift a block or timeout. | M |
 | ADM-4 | Kick, swap team and send a server message. | S |
 | ADM-5 | Every admin action shall be logged with account, target, time and reason. Reason shall be an optional field. | S |
@@ -166,9 +174,21 @@ Blocks should key on the client’s CD-key hash rather than name. IP blocks do n
 | ID | Requirement | Priority |
 | --- | --- | --- |
 | OPS-1 | The RCON port shall not be exposed outside the container. | M |
-| OPS-2 | The web GUI shall be LAN-only by default, with optional HTTPS. | M |
-| OPS-3 | The database and config shall be backed up and restorable. | S |
+| OPS-2 | By default, the web GUI shall only accept devices on the local network and on Tailscale, with optional HTTPS. CFG-2 can open it to any address. | M |
+| OPS-3 | The database and config shall be backed up and restorable. A backup is made every day, and others can be made at any time. The newest 14 are kept. Restoring one first saves the present state. Backups can be downloaded from the web GUI and the terminal. | S |
 | OPS-4 | Logs shall be viewable from both interfaces. | S |
+
+## App settings
+
+These are set in the app’s YAML and apply when the app restarts.
+
+| ID | Requirement | Priority |
+| --- | --- | --- |
+| CFG-1 | The port of the web GUI can be chosen. It is 8656 unless changed. | S |
+| CFG-2 | The web GUI can be opened to any address, instead of only the local network and Tailscale. Off by default. | S |
+| CFG-3 | The app can run a simulated game server with made-up players, to try everything without the game files. Off by default. | S |
+| CFG-4 | Extra command line options can be passed to the game server. None by default. | S |
+| CFG-5 | The game server only starts with the game version that the RCON plugin knows. This check can be switched off to try another version, which then has no RCON, so the app can’t control it. Off by default. | S |
 
 ## Acceptance tests
 

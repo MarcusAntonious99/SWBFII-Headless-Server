@@ -385,8 +385,9 @@ async function playersPage() {
     ]), "Nobody is playing.")),
     blocks && section("Blocks and timeouts", [btn("Block a client ID", () => openDialog("Block a client ID", "For players who are not connected.", [
       field("Client ID", h("input", { name: "hash", required: true, pattern: "[0-9a-fA-F]{32}", title: "32 hexadecimal digits" })),
-      field("Name (optional)", h("input", { name: "name", maxLength: 32 })), reason()], "Block",
-      (v) => act("POST", "/blocks", v, "Blocked")))],
+      field("Name (optional)", h("input", { name: "name", maxLength: 32 })),
+      field("For", h("select", { name: "seconds" }, [[0, "Until unblocked"], ...durations].map(([v, t]) => h("option", { value: v }, t)))), reason()], "Block",
+      (v) => act("POST", "/blocks", { ...v, seconds: Number(v.seconds) }, "Blocked")))],
       table(["Player", "Until", "By", "Reason", "Client ID", ""], blocks.map((b) => [
         b.name || "unknown", b.until ? when(b.until) : "unblocked", b.by, b.reason, h("code", { title: b.hash }, b.hash.slice(0, 8) + "…"),
         small("Unblock", () => act("DELETE", "/blocks/" + b.hash, undefined, "Unblocked"))]), "Nobody is blocked.")),
