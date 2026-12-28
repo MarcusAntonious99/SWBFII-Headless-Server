@@ -22,7 +22,7 @@ The requirements are in the [specification](docs/specification.md). The [origina
 
 ## Install on TrueNAS SCALE (24.10 or later)
 
-1. Create two folders on a dataset, for example `swbf2/game` and `swbf2/data`. Make the user `apps` (568) the owner of `data`, because Wine refuses a folder it does not own, and give it read access to `game`.
+1. Create two folders on a dataset, for example `swbf2/game` and `swbf2/data`. Give the user `apps` (568) write access to `data` and read access to `game`. If only a group such as `builtin_users` can read your game, add `group_add: ["545"]` with that group's number to the YAML.
 2. Copy your game into `game`, so that `game/GameData/BattlefrontII.exe` exists.
 3. In **Apps > Discover Apps**, open the three-dot menu, choose **Install via YAML** and paste [compose.yaml](compose.yaml) with your two paths.
 4. Open `http://<your server>:8656` and create the admin account. Do this right away: until then, anyone on your LAN can.

@@ -457,11 +457,11 @@ func TestWineRefusalIsShown(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	wine := dir + "/wine-stub"
-	if err := os.WriteFile(wine, []byte("#!/bin/sh\necho \"wine: '/data' is not owned by you, refusing\"\nexit 1\n"), 0o755); err != nil {
+	if err := os.WriteFile(wine, []byte("#!/bin/sh\necho \"wine: created the folder\"\necho \"wine: '/data' is not owned by you\"\nexit 1\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	err := WineLauncher{Wine: wine, Prefix: dir + "/wine"}.Prepare()
-	if err == nil || !strings.Contains(err.Error(), "not owned by you") || !strings.Contains(err.Error(), "owner of the data folder") {
+	if err == nil || !strings.Contains(err.Error(), "not owned by you") {
 		t.Fatal(err)
 	}
 }

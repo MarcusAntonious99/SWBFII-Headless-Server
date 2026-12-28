@@ -236,15 +236,13 @@ func (l WineLauncher) Prepare() error {
 // refusal finds the line in Wine's output that says why it stopped.
 func refusal(file string) string {
 	b, _ := os.ReadFile(file)
+	reason := "no reason given"
 	for _, line := range strings.Split(string(b), "\n") {
 		if why, ok := strings.CutPrefix(line, "wine: "); ok {
-			if strings.Contains(why, "not owned by you") {
-				why += "; make user 568 (apps) the owner of the data folder"
-			}
-			return why
+			reason = why // the last one counts
 		}
 	}
-	return "no reason given"
+	return reason
 }
 
 func (l WineLauncher) Launch(args []string, port int, lanIP string) (Process, error) {

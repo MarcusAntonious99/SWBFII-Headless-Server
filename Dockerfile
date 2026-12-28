@@ -21,8 +21,11 @@ RUN dpkg --add-architecture i386 && apt-get update \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=go /out/ /usr/local/bin/
 COPY --from=plugin /src/build/dinput8.dll /opt/swbf/dinput8.dll
-RUN mkdir /data /game && chown 568:568 /data
-ENV SWBF_DATA=/data SWBF_GAME=/game HOME=/data
+# Wine's own files stay in the container. They are made again in seconds, and
+# Wine fails on folders whose ACL decides the permissions of new files, which
+# TrueNAS datasets for SMB have.
+RUN mkdir /data /game /wine && chown 568:568 /data /wine
+ENV SWBF_DATA=/data SWBF_GAME=/game WINEPREFIX=/wine/prefix HOME=/data
 # 568 is the "apps" user of TrueNAS.
 USER 568:568
 WORKDIR /data
