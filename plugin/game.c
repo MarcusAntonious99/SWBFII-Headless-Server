@@ -123,13 +123,16 @@ __attribute__((naked)) static void new_bot_aim(void)
             "jmp *new_bot_aim_rest");
 }
 
-static void jump_to(DWORD va, void *target)
+static void branch_to(BYTE opcode, DWORD va, void *target)
 {
-    BYTE code[5] = {0xE9};
+    BYTE code[5] = {opcode};
     DWORD distance = (DWORD)target - ((DWORD)VA(va) + 5);
     memcpy(code + 1, &distance, 4);
     patch(va, code, sizeof code);
 }
+
+static void jump_to(DWORD va, void *target) { branch_to(0xE9, va, target); }
+static void call_to(DWORD va, void *target) { branch_to(0xE8, va, target); }
 
 /* In LAN mode the game stops itself when a player from any but a private
  * address gets a slot. Leave out that check, and drop the requests of those who
@@ -174,6 +177,10 @@ static int __cdecl join_request(void *source, void *packet)
  * have finished loading: side 1 if it has fewer players, else side 2. A side
  * planned for them goes first. It isn't used up, because a player who is still
  * loading the last map gets a side for that one first. */
+#define ASSIGN_SIDE_1 0x005B8FF6 /* the two calls of SET_SIDE that do this */
+#define ASSIGN_SIDE_2 0x005B9006
+#define SET_SIDE 0x005C5440 /* cdecl(slot from 0, side) */
+
 static volatile BYTE planned[64]; /* by slot from 0: 1, 2 or 0 for none */
 
 void game_sides(const char *slots)
@@ -201,6 +208,18 @@ void game_sides_step(void)
     for (int i = 0; i < 64; i++)
         if (planned[i] && !((const volatile BYTE *)VA(CONNECTED))[i * 0x60])
             planned[i] = 0;
+}
+
+static void __cdecl assign_side(int slot, int side)
+{
+    int plan = slot >= 0 && slot < 64 ? planned[slot] : 0;
+    ((void(__cdecl *)(int, int))VA(SET_SIDE))(slot, plan ? plan : side);
+}
+
+static void sides_init(void)
+{
+    call_to(ASSIGN_SIDE_1, (void *)assign_side);
+    call_to(ASSIGN_SIDE_2, (void *)assign_side);
 }
 
 static void join_init(void)
@@ -235,6 +254,7 @@ int game_init(void)
     jump_to(NEW_BOT_AIM, (void *)new_bot_aim);
     other_hero_init();
     join_init();
+    sides_init();
 
     /* The re-release checks join passwords against a Galaxy lobby value.
      * Check against the /password switch instead. */
