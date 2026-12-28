@@ -227,10 +227,24 @@ func (l WineLauncher) Prepare() error {
 			k := exec.Command(l.Wine+"server", "-k")
 			k.Env = tmp.env()
 			k.Run()
-			return fmt.Errorf("prepare Wine: %w; see %s", err, out.Name())
+			return fmt.Errorf("prepare Wine: %w: %s; see %s", err, refusal(out.Name()), out.Name())
 		}
 	}
 	return os.Rename(tmp.Prefix, l.Prefix)
+}
+
+// refusal finds the line in Wine's output that says why it stopped.
+func refusal(file string) string {
+	b, _ := os.ReadFile(file)
+	for _, line := range strings.Split(string(b), "\n") {
+		if why, ok := strings.CutPrefix(line, "wine: "); ok {
+			if strings.Contains(why, "not owned by you") {
+				why += "; make user 568 (apps) the owner of the data folder"
+			}
+			return why
+		}
+	}
+	return "no reason given"
 }
 
 func (l WineLauncher) Launch(args []string, port int, lanIP string) (Process, error) {
