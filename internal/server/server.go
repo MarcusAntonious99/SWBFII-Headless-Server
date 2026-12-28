@@ -421,9 +421,18 @@ func (s *Server) poll() error {
 		s.state = Running
 		log.Print("the game server is ready")
 	}
+	before := s.players
 	s.status, s.players = st, pl
 	s.trackMatch()
 	s.mu.Unlock()
+	for _, p := range pl {
+		same := func(o rcon.Player) bool { return o.Name == p.Name && o.Hash == p.Hash }
+		if !slices.ContainsFunc(before, same) {
+			if err := s.st.SawPlayer(p.Name, p.Hash); err != nil {
+				log.Print("remember a player's name: ", err)
+			}
+		}
+	}
 	if err := s.enforceBlocks(rc, pl); err != nil {
 		return err
 	}
@@ -805,6 +814,8 @@ type PlayerInfo struct {
 	rcon.Player
 	// IDOK is false when the client ID can't tell this player from others.
 	IDOK bool `json:"id_ok"`
+	// Nickname is that of the account the player is linked to.
+	Nickname string `json:"nickname"`
 }
 
 // goodID reports whether a player's client ID is usable. Called with mu held.
@@ -822,11 +833,25 @@ func (s *Server) goodID(p rcon.Player) bool {
 }
 
 func (s *Server) Players() []PlayerInfo {
+	nicks := map[string]string{}
+	users, err := s.st.Users()
+	if err != nil {
+		log.Print("nicknames: ", err)
+	}
+	for _, u := range users {
+		for _, h := range u.Links {
+			nicks[h] = u.Nick
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := []PlayerInfo{}
 	for _, p := range s.players {
-		out = append(out, PlayerInfo{p, s.goodID(p)})
+		i := PlayerInfo{Player: p, IDOK: s.goodID(p)}
+		if i.IDOK {
+			i.Nickname = nicks[p.Hash]
+		}
+		out = append(out, i)
 	}
 	slices.SortFunc(out, func(a, b PlayerInfo) int {
 		if a.Score != b.Score {
@@ -1068,8 +1093,8 @@ func (s *Server) heroChat(speaker, rest string) (string, error) {
 		return "", err
 	}
 	players := s.Players()
-	name, other := cutLast(players, rest, "other")
-	p, err := onePlayer(players, cmp.Or(name, speaker))
+	name, other := s.cutLast(players, rest, "other")
+	p, err := s.onePlayer(players, cmp.Or(name, speaker))
 	if err != nil {
 		return "", err
 	}
@@ -1090,19 +1115,29 @@ const HeroWord = "offer hero"
 // OtherHeroWord names the other side's hero there.
 const OtherHeroWord = "make the other side's hero"
 
-// cutLast takes word, which may be two, off the end of text, unless all of text is a player's name.
-func cutLast(players []PlayerInfo, text, word string) (string, bool) {
+// cutLast takes word, which may be two, off the end of text, unless all of text is a player's name or a nickname.
+func (s *Server) cutLast(players []PlayerInfo, text, word string) (string, bool) {
 	f := strings.Fields(text)
 	n := len(f) - len(strings.Fields(word))
 	whole := func(p PlayerInfo) bool { return strings.EqualFold(p.Name, text) }
-	if n < 0 || !strings.EqualFold(strings.Join(f[n:], " "), word) || slices.ContainsFunc(players, whole) {
+	if n < 0 || !strings.EqualFold(strings.Join(f[n:], " "), word) || slices.ContainsFunc(players, whole) || s.isNickname(text) {
 		return text, false
 	}
 	return strings.Join(f[:n], " "), true
 }
 
-// onePlayer finds a player by their name, or else by a part of it.
-func onePlayer(players []PlayerInfo, name string) (PlayerInfo, error) {
+func (s *Server) isNickname(name string) bool {
+	_, err := s.st.UserByNickname(name)
+	return err == nil
+}
+
+// FindPlayer finds a connected player by name, nickname or a part of the name.
+func (s *Server) FindPlayer(name string) (PlayerInfo, error) { return s.onePlayer(s.Players(), name) }
+
+// onePlayer finds a player by their name, or else by the nickname of their
+// account, or else by a part of their name. A nickname never means anybody
+// else, even when its owner isn't there.
+func (s *Server) onePlayer(players []PlayerInfo, name string) (PlayerInfo, error) {
 	var exact, part []PlayerInfo
 	for _, p := range players {
 		if strings.EqualFold(p.Name, name) {
@@ -1114,9 +1149,26 @@ func onePlayer(players []PlayerInfo, name string) (PlayerInfo, error) {
 	hit := part
 	if len(exact) > 0 {
 		hit = exact
+	} else if s.isNickname(name) {
+		hit = nil
+		for _, p := range players {
+			if strings.EqualFold(p.Nickname, name) {
+				hit = append(hit, p)
+			}
+		}
+		if len(hit) == 0 {
+			return PlayerInfo{}, fmt.Errorf("%s isn't playing, or their game isn't linked to their account", name)
+		}
 	}
-	if len(hit) != 1 {
-		return PlayerInfo{}, fmt.Errorf("%d players match %q", len(hit), name)
+	if len(hit) == 0 {
+		return PlayerInfo{}, fmt.Errorf("no player matches %q", name)
+	}
+	if len(hit) > 1 {
+		var who []string
+		for _, p := range hit[:min(len(hit), 5)] {
+			who = append(who, fmt.Sprintf("%s (#%d)", p.Name, p.Slot))
+		}
+		return PlayerInfo{}, fmt.Errorf("%d players match %q: %s", len(hit), name, strings.Join(who, ", "))
 	}
 	return hit[0], nil
 }

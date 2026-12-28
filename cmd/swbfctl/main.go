@@ -49,6 +49,9 @@ func init() {
 		{"logout", "", "log out", 0, logout},
 		{"whoami", "", "show your account and permissions", 0, whoami},
 		{"passwd", "", "change your password", 0, passwd},
+		{"nickname", "NICKNAME | -", "set your nickname for admin commands; - removes it", 1, func(c *client, a []string) error {
+			return c.do("PUT", "/api/me/nickname", nickname(a))
+		}},
 		{"link", "", "get a code to link your account to your game client", 0, linkCode},
 
 		{"status", "", "server state, current and next map", 0, status},
@@ -81,7 +84,7 @@ func init() {
 		{"preset load", "NAME", "replace the rotation with a saved one", 1, named("POST", "/api/presets/", "/load")},
 		{"preset delete", "NAME", "delete a saved rotation", 1, named("DELETE", "/api/presets/", "")},
 
-		{"players", "", "connected players and their client IDs", 0, table("GET", "/api/players", "slot name team score ping hash id_ok")},
+		{"players", "", "connected players and their client IDs", 0, table("GET", "/api/players", "slot name nickname team score ping hash id_ok")},
 		{"kick", "PLAYER [REASON]", "remove a player", 1, onPlayer("kick", false)},
 		{"swap", "PLAYER [REASON]", "move a player to the other team", 1, onPlayer("swap", false)},
 		{"timeout", "PLAYER DURATION [REASON]", "remove a player for e.g. 30m, 12h or 7d", 2, onPlayer("block", true)},
@@ -107,6 +110,9 @@ func init() {
 		{"accounts delete", "NAME", "delete an account", 1, named("DELETE", "/api/users/", "")},
 		{"accounts tier", "NAME admin|standard", "change the tier and reset permissions to its defaults", 2, func(c *client, a []string) error {
 			return c.do("PUT", "/api/users/"+url.PathEscape(a[0])+"/tier", obj{"tier": a[1]})
+		}},
+		{"accounts nickname", "NAME NICKNAME | -", "set an account's nickname; - removes it", 2, func(c *client, a []string) error {
+			return c.do("PUT", "/api/users/"+url.PathEscape(a[0])+"/nickname", nickname(a[1:]))
 		}},
 		{"accounts password", "NAME", "set a new password", 1, func(c *client, a []string) error {
 			p, err := c.newPassword()
@@ -621,6 +627,7 @@ func linkCode(c *client, _ []string) error {
 
 type user struct {
 	Name  string          `json:"name"`
+	Nick  string          `json:"nickname"`
 	Tier  string          `json:"tier"`
 	Perms map[string]bool `json:"perms"`
 	Links []string        `json:"links"`
@@ -635,6 +642,9 @@ func whoami(c *client, _ []string) error {
 		return printJSON(u)
 	}
 	fmt.Printf("%s (%s)\n", u.Name, u.Tier)
+	if u.Nick != "" {
+		fmt.Println("nickname:", u.Nick)
+	}
 	for _, l := range u.Links {
 		fmt.Println("linked client:", l)
 	}
@@ -687,10 +697,18 @@ func listAccounts(c *client, _ []string) error {
 	}
 	var rows []obj
 	for _, u := range users {
-		rows = append(rows, obj{"name": u.Name, "tier": u.Tier, "linked_clients": strings.Join(u.Links, " ")})
+		rows = append(rows, obj{"name": u.Name, "nickname": u.Nick, "tier": u.Tier, "linked_clients": strings.Join(u.Links, " ")})
 	}
-	printRows(rows, []string{"name", "tier", "linked_clients"})
+	printRows(rows, []string{"name", "nickname", "tier", "linked_clients"})
 	return nil
+}
+
+func nickname(words []string) obj {
+	n := strings.Join(words, " ")
+	if n == "-" {
+		n = ""
+	}
+	return obj{"nickname": n}
 }
 
 func createAccount(c *client, a []string) error {
@@ -993,31 +1011,23 @@ func isID(s string) bool {
 	return len(s) == 32 && strings.Trim(strings.ToLower(s), "0123456789abcdef") == ""
 }
 
-// findPlayer accepts a slot as #3, a full name, or an unambiguous part of one.
-func (c *client) findPlayer(who string) (player, error) {
-	var all, hits []player
+// findPlayer accepts a slot as #3, a full name, a nickname, or an unambiguous
+// part of a name.
+func (c *client) findPlayer(who string) (p player, err error) {
+	if !strings.HasPrefix(who, "#") {
+		err = c.call("GET", "/api/players/find?name="+url.QueryEscape(who), nil, &p)
+		return p, err
+	}
+	var all []player
 	if err := c.call("GET", "/api/players", nil, &all); err != nil {
-		return player{}, err
+		return p, err
 	}
 	for _, p := range all {
-		if p.Name == who || who == "#"+strconv.Itoa(p.Slot) {
+		if who == "#"+strconv.Itoa(p.Slot) {
 			return p, nil
 		}
-		if strings.Contains(strings.ToLower(p.Name), strings.ToLower(who)) {
-			hits = append(hits, p)
-		}
 	}
-	switch len(hits) {
-	case 0:
-		return player{}, fmt.Errorf("no player matches %q", who)
-	case 1:
-		return hits[0], nil
-	}
-	var names []string
-	for _, p := range hits {
-		names = append(names, clean(p.Name)+" (#"+strconv.Itoa(p.Slot)+")")
-	}
-	return player{}, fmt.Errorf("several players match: %s", strings.Join(names, ", "))
+	return p, fmt.Errorf("nobody is in slot %s", who)
 }
 
 func onPlayer(action string, timed bool) func(*client, []string) error {

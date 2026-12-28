@@ -161,9 +161,9 @@ func (s *Server) Kill(slot int, name string) error {
 
 // cutAward takes the name of an award off the end of text. Without one it
 // returns the award called otherwise.
-func cutAward(players []PlayerInfo, text, otherwise string) (string, Award) {
+func (s *Server) cutAward(players []PlayerInfo, text, otherwise string) (string, Award) {
 	for _, a := range awards {
-		if rest, ok := cutLast(players, text, a.Key); ok {
+		if rest, ok := s.cutLast(players, text, a.Key); ok {
 			return rest, a
 		}
 	}
@@ -179,9 +179,9 @@ func (s *Server) awardChat(speaker, rest string) (string, error) {
 		return "", err
 	}
 	players := s.Players()
-	rest, keep := cutLast(players, rest, "map")
-	name, a := cutAward(players, rest, ClassWeapon)
-	p, err := onePlayer(players, cmp.Or(name, speaker))
+	rest, keep := s.cutLast(players, rest, "map")
+	name, a := s.cutAward(players, rest, ClassWeapon)
+	p, err := s.onePlayer(players, cmp.Or(name, speaker))
 	if err != nil {
 		return "", err
 	}
@@ -200,8 +200,8 @@ func (s *Server) unawardChat(speaker, rest string) (string, error) {
 		return "", err
 	}
 	players := s.Players()
-	name, a := cutAward(players, rest, AllAwards)
-	p, err := onePlayer(players, cmp.Or(name, speaker))
+	name, a := s.cutAward(players, rest, AllAwards)
+	p, err := s.onePlayer(players, cmp.Or(name, speaker))
 	if err != nil {
 		return "", err
 	}
@@ -221,7 +221,7 @@ func (s *Server) killChat(speaker, name string) (string, error) {
 	if name == "" {
 		return "", errors.New("say who, as in !kill PLAYER")
 	}
-	p, err := onePlayer(s.Players(), name)
+	p, err := s.onePlayer(s.Players(), name)
 	if err != nil {
 		return "", err
 	}

@@ -1,6 +1,6 @@
 # SWBF II (2005) Dedicated Server: Specification
 
-Draft v0.8 · December 28, 2026
+Draft v0.9 · December 28, 2026
 
 Changes since v0.1:
 
@@ -9,6 +9,7 @@ Changes since v0.1:
 - NET-8: a setting for who can join, by network address.
 - INT-5, INT-6: a live map tab with command posts, and with player and bot positions behind a permission of their own.
 - INT-7: team colors on the live map, set for everyone by accounts with a permission of their own.
+- ACC-10: nicknames for accounts, which work in admin commands.
 - ADM-6: heroes are given through the game's own offer, also from game chat.
 - ADM-7: any award that can be earned in a match instead of an elite rifle, one or all at once, for one life or until the map ends, also from game chat. Awards can be removed too.
 - ADM-8: killing a player, behind a permission of its own.
@@ -89,6 +90,7 @@ The web GUI and the terminal tool (working name `swbfctl`) are both clients of t
 | ACC-7 | Linked accounts shall store leaderboard stats for those IDs. | M |
 | ACC-8 | Linking shall be verified by typing a one-time code in game chat. | S |
 | ACC-9 | Passwords shall be stored hashed, first run shall force an admin password, and the last admin cannot be removed. | M |
+| ACC-10 | An account can have a nickname. In admin commands, from game chat, the terminal or the web GUI, it stands for the connected player linked to that account. Everyone can set their own, and accounts with the permission to manage accounts can set anyone’s. A nickname can’t be the same as another account’s name or nickname, or the in-game name of any other player the server has seen. If a connected player’s in-game name is the same as a nickname, the command goes to the player with that in-game name. The Players page shows the nickname beside the player’s name. A new nickname works right away. | S |
 
 ### Default permissions *(proposed)*
 

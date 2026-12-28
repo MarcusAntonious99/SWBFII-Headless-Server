@@ -465,3 +465,42 @@ func TestWineRefusalIsShown(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestNicknamesInCommands(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, nil)
+	_, err := r.st.CreateFirstAdmin("mark", "password1")
+	r.ok(err)
+	for _, n := range []string{"joe", "ann"} {
+		_, err := r.st.CreateUser(n, "password1", "standard")
+		r.ok(err)
+		r.ok(r.st.Link(n, sim.Hash(n)))
+	}
+	r.ok(r.st.Link("mark", sim.Hash("m")))
+	r.ok(r.st.SetNickname("joe", "Road Map"))
+	r.ok(r.st.SetNickname("ann", "Re"))
+	r.g.Join("Mark", sim.Hash("m"), "Rep")
+	r.g.Join("xXx", sim.Hash("joe"), "CIS")
+	r.g.Join("Rex", sim.Hash("a"), "CIS")
+	r.tick()
+	const one = " has the award weapon of their class for one life."
+	for _, c := range []struct{ text, want string }{
+		{"road map", "xXx" + one},
+		{"ROAD MAP map", "xXx has the award weapon of their class until the map ends."},
+		{"road", ""}, // no parts of nicknames
+		{"rex", "Rex" + one},
+		{"re", ""}, // Ann isn't there, and it never means Rex
+	} {
+		if msg, err := r.awardChat("Mark", c.text); msg != c.want || (err == nil) != (c.want != "") {
+			t.Errorf("%q: %q %v", c.text, msg, err)
+		}
+	}
+	if err := r.st.SetNickname("mark", "rex"); err == nil {
+		t.Error("took the name of a connected player")
+	}
+	r.g.Join("Road Map", sim.Hash("b"), "CIS") // comes later, and goes first
+	r.tick()
+	if p, err := r.FindPlayer("road map"); err != nil || p.Name != "Road Map" {
+		t.Error(p, err)
+	}
+}

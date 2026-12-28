@@ -95,6 +95,12 @@ func TestEveryRouteChecksItsPermission(t *testing.T) {
 		r.want(403, joe, method, path, "{}")
 	}
 	r.want(403, joe, "GET", "/api/players", "")
+	r.want(403, joe, "GET", "/api/players/find?name=x", "")
+	r.want(200, joe, "PUT", "/api/me/nickname", `{"nickname":" Joey "}`)
+	r.want(409, admin, "PUT", "/api/users/mark/nickname", `{"nickname":"joey"}`)
+	if s := r.want(200, joe, "GET", "/api/me", ""); !strings.Contains(s, `"nickname":"Joey"`) {
+		t.Fatal(s)
+	}
 	r.want(403, joe, "GET", "/api/stats", "")
 	r.want(200, admin, "PUT", "/api/users/joe/perms/maps.current", `{"allowed":true}`)
 	r.want(403, joe, "GET", "/api/livemap?units", "")

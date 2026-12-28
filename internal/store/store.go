@@ -92,9 +92,23 @@ CREATE TABLE presets (
 CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `
 
+// added holds what came after the first release. It leaves version 1 as it is,
+// so that an older program can still open the database.
+const added = `
+CREATE TABLE IF NOT EXISTS nicknames (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL UNIQUE COLLATE NOCASE
+);
+CREATE TABLE IF NOT EXISTS seen (
+  name TEXT NOT NULL COLLATE NOCASE,
+  hash TEXT NOT NULL,
+  PRIMARY KEY (name, hash)
+);
+`
+
 // tables lists what a restore replaces. Sessions are left out: a restore signs
 // everybody out.
-var tables = []string{"users", "user_perms", "links", "blocks", "matches", "match_players", "audit", "presets", "kv"}
+var tables = []string{"users", "user_perms", "links", "blocks", "matches", "match_players", "audit", "presets", "kv", "nicknames", "seen"}
 
 type Store struct{ db *sql.DB }
 
@@ -125,6 +139,10 @@ func Open(path string) (*Store, error) {
 	default:
 		db.Close()
 		return nil, fmt.Errorf("the database has version %d, but this program knows version %d", v, schemaVersion)
+	}
+	if _, err := db.Exec(added); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("extend database: %w", err)
 	}
 	os.Chmod(path, 0o600)
 	return &Store{db}, nil
@@ -172,6 +190,7 @@ func (s *Store) PutJSON(key string, v any) error {
 type User struct {
 	ID    int64           `json:"id"`
 	Name  string          `json:"name"`
+	Nick  string          `json:"nickname"`
 	Tier  string          `json:"tier"`
 	Perms map[string]bool `json:"perms"`
 	Links []string        `json:"links"`
@@ -206,6 +225,13 @@ func (s *Store) createUser(name, password, tier string, first bool) (*User, erro
 	if err != nil {
 		return nil, err
 	}
+	var taken bool
+	if err := s.db.QueryRow("SELECT EXISTS (SELECT 1 FROM nicknames WHERE name=?)", name).Scan(&taken); err != nil {
+		return nil, err
+	}
+	if taken {
+		return nil, ErrExists
+	}
 	cond := ""
 	if first {
 		cond = " WHERE NOT EXISTS (SELECT 1 FROM users)"
@@ -228,7 +254,7 @@ type querier interface {
 }
 
 func loadUsers(q querier, where string, args ...any) ([]*User, error) {
-	rows, err := q.Query("SELECT id,name,tier FROM users "+where+" ORDER BY name", args...)
+	rows, err := q.Query("SELECT id,name,tier,coalesce((SELECT name FROM nicknames WHERE user_id=users.id),'') FROM users "+where+" ORDER BY name", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -236,7 +262,7 @@ func loadUsers(q querier, where string, args ...any) ([]*User, error) {
 	byID := map[int64]*User{}
 	for rows.Next() {
 		u := &User{Links: []string{}}
-		if err := rows.Scan(&u.ID, &u.Name, &u.Tier); err != nil {
+		if err := rows.Scan(&u.ID, &u.Name, &u.Tier, &u.Nick); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -297,6 +323,11 @@ func (s *Store) UserByClient(hash string) (*User, error) {
 	return one(loadUsers(s.db, "WHERE id=(SELECT user_id FROM links WHERE hash=?)", hash))
 }
 
+// UserByNickname returns the account with this nickname.
+func (s *Store) UserByNickname(nick string) (*User, error) {
+	return one(loadUsers(s.db, "WHERE id=(SELECT user_id FROM nicknames WHERE name=?)", nick))
+}
+
 func one(u []*User, err error) (*User, error) {
 	if err != nil {
 		return nil, err
@@ -328,6 +359,50 @@ func (s *Store) changeUser(name string, f func(*sql.Tx, *User) error) error {
 		}
 		return ErrLastAdmin
 	})
+}
+
+// A nickname can't start with #, which stands for a slot in the terminal, and
+// has single spaces only, because chat commands are read word by word.
+var nickRE = regexp.MustCompile(`^[!-~]+( [!-~]+)*$`)
+
+// SetNickname gives an account a nickname, or takes it away if nick is empty.
+func (s *Store) SetNickname(name, nick string) error {
+	if nick != "" && (len(nick) > 32 || nick[0] == '#' || !nickRE.MatchString(nick)) {
+		return errors.New("a nickname has 1 to 32 plain letters, digits, signs or single spaces, and doesn't start with #")
+	}
+	return s.tx(func(tx *sql.Tx) error {
+		u, err := one(loadUsers(tx, "WHERE name=?", name))
+		if err != nil {
+			return err
+		}
+		if nick == "" {
+			_, err := tx.Exec("DELETE FROM nicknames WHERE user_id=?", u.ID)
+			return err
+		}
+		var account, player bool
+		err = tx.QueryRow(`SELECT
+			EXISTS (SELECT 1 FROM users WHERE name=?1 AND id<>?2) OR EXISTS (SELECT 1 FROM nicknames WHERE name=?1 AND user_id<>?2),
+			EXISTS (SELECT 1 FROM (SELECT name,hash FROM seen UNION ALL SELECT name,hash FROM match_players)
+				WHERE name=?1 COLLATE NOCASE AND hash NOT IN (SELECT hash FROM links WHERE user_id=?2))`, nick, u.ID).Scan(&account, &player)
+		if err != nil {
+			return err
+		}
+		if account {
+			return fmt.Errorf("%w by another account", ErrExists)
+		}
+		if player {
+			return fmt.Errorf("%w by a player seen in the game; if that is this account's own player, link it first", ErrExists)
+		}
+		_, err = tx.Exec("INSERT INTO nicknames VALUES (?,?) ON CONFLICT (user_id) DO UPDATE SET name=excluded.name", u.ID, nick)
+		return err
+	})
+}
+
+// SawPlayer remembers a player's name in the game, so nobody takes it as a
+// nickname.
+func (s *Store) SawPlayer(name, hash string) error {
+	_, err := s.db.Exec("INSERT OR IGNORE INTO seen VALUES (?,?)", name, hash)
+	return err
 }
 
 func (s *Store) DeleteUser(name string) error {
@@ -689,6 +764,13 @@ func (s *Store) Restore(path string) error {
 		}
 	}
 	for _, t := range tables {
+		var there bool // backups of older versions lack some
+		if err := tx.QueryRow("SELECT EXISTS (SELECT 1 FROM bak.sqlite_master WHERE type='table' AND name=?)", t).Scan(&there); err != nil {
+			return err
+		}
+		if !there {
+			continue
+		}
 		if _, err := tx.Exec("INSERT INTO main." + t + " SELECT * FROM bak." + t); err != nil {
 			return err
 		}

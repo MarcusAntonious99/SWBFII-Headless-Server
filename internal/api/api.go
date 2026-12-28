@@ -96,6 +96,7 @@ func (a *API) routes() []route {
 		{"POST /api/logout", loggedIn, a.logout},
 		{"GET /api/me", loggedIn, func(c *ctx) (any, error) { return c.user, nil }},
 		{"POST /api/me/password", loggedIn, a.changeOwnPassword},
+		{"PUT /api/me/nickname", loggedIn, func(c *ctx) (any, error) { return a.nickname(c, c.user.Name) }},
 		{"POST /api/me/link", loggedIn, a.linkCode},
 		{"GET /api/perms", loggedIn, func(*ctx) (any, error) { return store.Perms, nil }},
 
@@ -120,6 +121,7 @@ func (a *API) routes() []route {
 		{"DELETE /api/presets/{name}", store.PermPresets, a.deletePreset},
 
 		{"GET /api/players", loggedIn, a.players},
+		{"GET /api/players/find", loggedIn, a.findPlayer},
 		{"POST /api/players/{slot}/kick", store.PermKick, a.kick},
 		{"POST /api/players/{slot}/swap", store.PermKick, a.swap},
 		{"POST /api/players/{slot}/block", store.PermBlock, a.blockPlayer},
@@ -145,6 +147,7 @@ func (a *API) routes() []route {
 		{"DELETE /api/users/{name}", store.PermAccounts, a.deleteUser},
 		{"PUT /api/users/{name}/tier", store.PermAccounts, a.setTier},
 		{"PUT /api/users/{name}/perms/{perm}", store.PermAccounts, a.setPerm},
+		{"PUT /api/users/{name}/nickname", store.PermAccounts, func(c *ctx) (any, error) { return a.nickname(c, c.r.PathValue("name")) }},
 		{"PUT /api/users/{name}/password", store.PermAccounts, a.setPassword},
 		{"PUT /api/users/{name}/links/{hash}", store.PermAccounts, a.link},
 		{"DELETE /api/users/{name}/links/{hash}", store.PermAccounts, a.unlink},
@@ -777,11 +780,30 @@ func (a *API) deletePreset(c *ctx) (any, error) {
 // ---- players ----
 
 // players shows client IDs, so it needs one of the permissions that use them.
-func (a *API) players(c *ctx) (any, error) {
+func mayActOnPlayers(c *ctx) error {
 	if !c.user.Can(store.PermKick) && !c.user.Can(store.PermBlock) && !c.user.Can(store.PermGrant) && !c.user.Can(store.PermKill) && !c.user.Can(store.PermAccounts) {
-		return nil, denied(store.PermKick)
+		return denied(store.PermKick)
+	}
+	return nil
+}
+
+func (a *API) players(c *ctx) (any, error) {
+	if err := mayActOnPlayers(c); err != nil {
+		return nil, err
 	}
 	return a.Server.Players(), nil
+}
+
+// findPlayer turns what somebody typed into one connected player.
+func (a *API) findPlayer(c *ctx) (any, error) {
+	if err := mayActOnPlayers(c); err != nil {
+		return nil, err
+	}
+	name := strings.Join(strings.Fields(c.r.URL.Query().Get("name")), " ")
+	if name == "" {
+		return nil, bad("say which player")
+	}
+	return a.Server.FindPlayer(name)
 }
 
 type playerAction struct {
@@ -998,6 +1020,21 @@ func (a *API) setPassword(c *ctx) (any, error) {
 	}
 	n := c.r.PathValue("name")
 	return a.finish(c, a.Store.SetPassword(n, in.Password), "reset password", n, "")
+}
+
+func (a *API) nickname(c *ctx, account string) (any, error) {
+	in, err := body[struct {
+		Nickname string `json:"nickname"`
+	}](c)
+	if err != nil {
+		return nil, err
+	}
+	nick := strings.TrimSpace(in.Nickname)
+	word := "remove nickname"
+	if nick != "" {
+		word = "set nickname " + nick
+	}
+	return a.finish(c, a.Store.SetNickname(account, nick), word, account, "")
 }
 
 func (a *API) link(c *ctx) (any, error) {

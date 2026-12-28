@@ -1,8 +1,10 @@
 package store
 
 import (
+	"database/sql"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -103,5 +105,49 @@ func TestBlocksStatsBackup(t *testing.T) {
 	}
 	if s.Restore(filepath.Join(t.TempDir(), "none")) == nil {
 		t.Fatal("restored nothing")
+	}
+}
+
+func TestNicknames(t *testing.T) {
+	s := open(t)
+	_, err := s.CreateFirstAdmin("mark", "password1")
+	must(t, err)
+	_, err = s.CreateUser("joe", "password1", "standard")
+	must(t, err)
+	must(t, s.Link("mark", "aa"))
+	must(t, s.SawPlayer("MarcusA", "aa"))
+	must(t, s.SawPlayer("Rex", "bb"))
+	must(t, s.SaveMatch(Match{Map: "x", Players: []MatchPlayer{{Hash: "cc", Name: "Cody"}}}))
+	must(t, s.SetNickname("joe", "Old Joe"))
+	for _, n := range []string{"JOE", "old joe", "rex", "CODY", "#2", "two  spaces", " x", "Zoë", strings.Repeat("x", 33)} {
+		if err := s.SetNickname("mark", n); err == nil {
+			t.Errorf("%q accepted", n)
+		}
+	}
+	if err := s.SetNickname("joe", "marcusa"); !errors.Is(err, ErrExists) {
+		t.Error("another player's name accepted")
+	}
+	for _, n := range []string{"Mark", "marcusa", "Muffin"} {
+		must(t, s.SetNickname("mark", n))
+	}
+	if _, err := s.CreateUser("muffin", "password1", "standard"); !errors.Is(err, ErrExists) {
+		t.Error("account named like a nickname")
+	}
+	bak := filepath.Join(t.TempDir(), "b")
+	must(t, s.Backup(bak))
+	must(t, s.SetNickname("mark", ""))
+	must(t, s.Restore(bak))
+	if u, err := s.UserByNickname("MUFFIN"); err != nil || u.Name != "mark" {
+		t.Fatal(u, err)
+	}
+	// A backup of a version without nicknames.
+	old, err := sql.Open("sqlite", "file:"+bak)
+	must(t, err)
+	_, err = old.Exec("DROP TABLE nicknames; DROP TABLE seen")
+	must(t, err)
+	must(t, old.Close())
+	must(t, s.Restore(bak))
+	if u, err := s.User("mark"); err != nil || u.Nick != "" {
+		t.Fatal(u, err)
 	}
 }

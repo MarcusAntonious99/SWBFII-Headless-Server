@@ -364,7 +364,7 @@ async function playersPage() {
   const send = (p, action, ok) => (v) => act("POST", `/players/${p.slot}/${action}`, { name: p.name, reason: v.reason || "", seconds: Number(v.seconds || 0) }, ok);
   return [
     section("Players", [], table(["Slot", "Player", "Team", "#Score", "#Ping", "Client ID", ""], players.map((p) => [
-      p.slot, p.name, p.team, p.score, p.ping,
+      p.slot, p.nickname ? h("span", {}, p.name, " ", h("span", { class: "muted", title: "Nickname of their account" }, `(${p.nickname})`)) : p.name, p.team, p.score, p.ping,
       p.id_ok ? h("code", { title: p.hash }, p.hash.slice(0, 8) + "…") : h("span", { class: "tag warn", title: "Missing, or the same as another player's. This player can be kicked but not blocked." }, "not unique"),
       h("div", { class: "actions" },
         can("players.kick") && [small("Swap team", () => send(p, "swap", "Team swapped")({})), " ",
@@ -434,13 +434,14 @@ async function accountsPage() {
       field("Name", h("input", { name: "name", required: true, maxLength: 32, pattern: "[A-Za-z0-9_.\\-]+", autocomplete: "off" })),
       field("Password", h("input", { name: "password", type: "password", required: true, minLength: 8, autocomplete: "new-password" })),
       field("Tier", tierSelect("standard"))], "Create", (v) => act("POST", "/users", v, "Created")), "main")],
-      table(["Name", "Tier", "Linked clients", ""], users.map((u) => [
-        u.name, u.tier,
+      table(["Name", "Nickname", "Tier", "Linked clients", ""], users.map((u) => [
+        u.name, u.nickname, u.tier,
         h("span", { class: "row" }, u.links.map((l) => h("span", {}, h("code", { title: l }, l.slice(0, 8) + "…"), " ",
           small("Unlink", () => confirmThen("Remove this link?", `${u.name} no longer gets this client's stats.`, "Unlink", () => act("DELETE", `${path(u)}/links/${l}`, undefined, "Unlinked"))))),
           small("Link", () => openDialog(`Link a client to ${u.name}`, "The account's owner can also do this from My account.", [field("Client ID", h("input", { name: "hash", required: true, pattern: "[0-9a-fA-F]{32}", title: "32 hexadecimal digits" }))], "Link", (v) => act("PUT", `${path(u)}/links/${v.hash}`, undefined, "Linked")))),
         h("span", {},
           small("Change tier", () => openDialog(`Tier of ${u.name}`, "This resets the account's permissions to the tier's defaults.", [field("Tier", tierSelect(u.tier))], "Change", (v) => act("PUT", path(u) + "/tier", v, "Changed"))), " ",
+          small("Nickname", () => openDialog(`Nickname of ${u.name}`, "It stands for them in admin commands. Leave it empty for none.", [field("Nickname", h("input", { name: "nickname", maxLength: 32, value: u.nickname, autocomplete: "off" }))], "Save", (v) => act("PUT", path(u) + "/nickname", v, "Saved"))), " ",
           small("Password", () => openDialog(`New password for ${u.name}`, "It logs the account out everywhere.", [field("Password", h("input", { name: "password", type: "password", required: true, minLength: 8, autocomplete: "new-password" }))], "Set", (v) => act("PUT", path(u) + "/password", v, "Set"))), " ",
           small("Delete", () => confirmThen(`Delete ${u.name}?`, "Its client links go too.", "Delete", () => act("DELETE", path(u), undefined, "Deleted")), "danger")),
       ]), "No accounts.")),
@@ -488,6 +489,8 @@ async function mePage() {
     })],
       h("p", { class: "muted" }, "Link your account to your game to keep your stats here."), out,
       table(["Client ID"], me.links.map((l) => [h("code", {}, l)]), "No client is linked yet.")),
+    section("Nickname", [], form([field("Nickname", h("input", { name: "nickname", maxLength: 32, value: me.nickname, autocomplete: "off" }), "It stands for you in admin commands such as !award. Your game must be linked. Leave it empty for none.")],
+      (v) => act("PUT", "/me/nickname", v, "Saved"), "Save")),
     section("Change password", [], form([
       field("Current password", h("input", { name: "old", type: "password", required: true, autocomplete: "current-password" })),
       field("New password", h("input", { name: "new", type: "password", required: true, minLength: 8, autocomplete: "new-password" })),
