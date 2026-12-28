@@ -25,8 +25,8 @@ type Settings struct {
 	AutoAssign   bool `json:"auto_assign"`
 	TickRate     int  `json:"tick_rate"`
 	AutoStart    bool `json:"auto_start"`
-	// LanIP is the address to advertise to LAN clients. Empty lets the game
-	// pick, which can go wrong on hosts with several networks.
+	// LanIP is the address to advertise to LAN clients. Empty means
+	// that of the network with the default route.
 	LanIP string `json:"lan_ip"`
 }
 

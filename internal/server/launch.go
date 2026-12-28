@@ -2,6 +2,7 @@ package server
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -9,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -245,11 +247,29 @@ func refusal(file string) string {
 	return reason
 }
 
+// mainIP is this machine's address on the network of its default route, or
+// empty if that isn't a private one. Dialing UDP sends nothing.
+func mainIP() string {
+	c, err := net.Dial("udp4", "192.0.2.1:9")
+	if err != nil {
+		return ""
+	}
+	defer c.Close()
+	if ip := c.LocalAddr().(*net.UDPAddr).IP; ip.IsPrivate() {
+		return ip.String()
+	}
+	return ""
+}
+
 func (l WineLauncher) Launch(args []string, port int, lanIP string) (Process, error) {
 	run, err := l.prepare()
 	if err != nil {
 		return nil, err
 	}
+	if lanIP == "" {
+		lanIP = mainIP()
+	}
+	log.Printf("the game announces the address %s", cmp.Or(lanIP, "it finds itself"))
 	pluginLog := filepath.Join(l.RunDir, "plugin.log")
 	os.Remove(pluginLog)
 	args = append([]string{exeName}, args...)
