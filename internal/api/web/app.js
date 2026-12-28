@@ -374,8 +374,9 @@ async function playersPage() {
           "Give", (v) => act("POST", `/players/${p.slot}/grant`, { name: p.name, item: "award", award: v.award, keep: !!v.keep }))), " ",
           small("Remove award", () => openDialog(`Remove an award from ${p.name}?`, "They can earn it again.", [awardField([["all", "All awards"]])], "Remove",
             (v) => act("POST", `/players/${p.slot}/remove-award`, { name: p.name, award: v.award }))), " ",
-          small("Hero", () => openDialog(`Offer ${p.name} the hero of their side?`, "They have 30 seconds to accept.", [], "Offer",
-            () => act("POST", `/players/${p.slot}/grant`, { name: p.name, item: "hero" }))), " "],
+          small("Hero", () => openDialog(`Make ${p.name} a hero?`, "", [field("Hero", h("select", { name: "other" }, h("option", { value: "" }, "Their side's"), h("option", { value: "1" }, "The other side's")),
+            "They have 30 seconds to accept their side's hero. They become the other side's without being asked, for one life.")], "Give",
+            (v) => act("POST", `/players/${p.slot}/grant`, { name: p.name, item: "hero", other: !!v.other }))), " "],
         can("players.kill") && [small("Kill", () => openDialog(`Kill ${p.name}?`, "It counts as a death and costs them 1 point.", [reason()], "Kill", send(p, "kill", "Killed")), "danger"), " "],
         can("players.block") && p.id_ok && [
           small("Timeout", () => openDialog(`Time out ${p.name}?`, "They are removed and can't rejoin until it ends.",

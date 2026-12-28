@@ -94,7 +94,7 @@ func init() {
 		{"award", "PLAYER [AWARD|all] [map]", "give an award (default: the weapon of their class) for one life or until the map ends", 1, award},
 		{"unaward", "PLAYER [AWARD]", "remove an award, or all of them", 1, unaward},
 		{"kill", "PLAYER [REASON]", "kill a player; counts like a suicide", 1, onPlayer("kill", false)},
-		{"hero", "PLAYER", "offer them the hero of their side; they have 30 seconds to accept", 1, hero},
+		{"hero", "PLAYER [other]", "offer them the hero of their side for 30 seconds; other makes them that of the other side", 1, hero},
 		{"say", "TEXT", "send a server message", 1, func(c *client, a []string) error {
 			return c.do("POST", "/api/message", obj{"text": strings.Join(a, " ")})
 		}},
@@ -1084,7 +1084,14 @@ func unaward(c *client, a []string) error {
 	return onOne(c, a[0], "remove-award", obj{"award": cmp.Or(strings.Join(a[1:], " "), "all")})
 }
 
-func hero(c *client, a []string) error { return give(c, strings.Join(a, " "), obj{"item": "hero"}) }
+func hero(c *client, a []string) error {
+	n := len(a)
+	other := n > 1 && strings.EqualFold(a[n-1], "other")
+	if other {
+		a = a[:n-1]
+	}
+	return give(c, strings.Join(a, " "), obj{"item": "hero", "other": other})
+}
 
 func give(c *client, name string, in obj) error { return onOne(c, name, "grant", in) }
 

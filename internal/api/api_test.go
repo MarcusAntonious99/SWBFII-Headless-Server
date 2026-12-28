@@ -153,6 +153,12 @@ func TestModerationAndRestore(t *testing.T) {
 	r.want(200, tok, "POST", "/api/server/start", "")
 	g := <-r.g
 	g.Join("Bad", sim.Hash("bad"), "Rep")
+	if s := r.want(200, tok, "POST", "/api/players/1/grant", `{"name":"Bad","item":"hero"}`); !strings.Contains(s, "30 seconds") {
+		t.Fatal(s)
+	}
+	if s := r.want(200, tok, "POST", "/api/players/1/grant", `{"name":"Bad","item":"hero","other":true}`); !strings.Contains(s, "other side's hero") {
+		t.Fatal(s)
+	}
 	r.want(200, tok, "POST", "/api/players/1/block", `{"name":"Bad","reason":"spam","seconds":60}`)
 	if len(g.Players()) != 0 {
 		t.Fatal("not removed")

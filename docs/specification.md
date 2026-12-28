@@ -1,6 +1,6 @@
 # SWBF II (2005) Dedicated Server: Specification
 
-Draft v0.9 · December 28, 2026
+Draft v0.10 · December 28, 2026
 
 Changes since v0.1:
 
@@ -10,7 +10,7 @@ Changes since v0.1:
 - INT-5, INT-6: a live map tab with command posts, and with player and bot positions behind a permission of their own.
 - INT-7: team colors on the live map, set for everyone by accounts with a permission of their own.
 - ACC-10: nicknames for accounts, which work in admin commands.
-- ADM-6: heroes are given through the game's own offer, also from game chat.
+- ADM-6: heroes are given through the game's own offer, also from game chat. The other side's hero can be chosen too.
 - ADM-7: any award that can be earned in a match instead of an elite rifle, one or all at once, for one life or until the map ends, also from game chat. Awards can be removed too.
 - ADM-8: killing a player, behind a permission of its own.
 - MAP-7: when loop is off, the last map repeats.
@@ -146,7 +146,7 @@ The web GUI and the terminal tool (working name `swbfctl`) are both clients of t
 | ADM-3 | Unblock: lift a block or timeout. | M |
 | ADM-4 | Kick, swap team and send a server message. | S |
 | ADM-5 | Every admin action shall be logged with account, target, time and reason. Reason shall be an optional field. | S |
-| ADM-6 | Offer a chosen player the hero of their side with one command, from game chat, the terminal, or a button beside the player in the web GUI. The player has 30 seconds to accept, as with the game's own offer. A player who is dead isn't asked and can spawn as the hero right away. The player needs no account, and in chat the same rule applies as for award weapons. If their side already has a hero, the map has none, or heroes are switched off, the command says so. | G |
+| ADM-6 | Offer a chosen player the hero of their side with one command, from game chat, the terminal, or a button beside the player in the web GUI. The player has 30 seconds to accept, as with the game's own offer. A player who is dead isn't asked and can spawn as the hero right away. The player needs no account, and in chat the same rule applies as for award weapons. If their side already has a hero, the map has none, or heroes are switched off, the command says so. Optionally, the other side's hero of the same map can be chosen, for one life. A player on foot becomes that hero at once, anyone else at their next spawn, without an offer. | G |
 | ADM-7 | Give a chosen player any award that can be earned in a match, from game chat, the terminal, or the player's row in the web GUI. All awards that work for the player's class can also be given at once. Each gift lasts for one life or until the map ends. If all awards are given until the map ends and the player changes class, they get the ones for the new class. If no award is named, the player gets the award weapon of their class. Awards can also be removed, one at a time or all at once, and the player can earn them again. The player needs no account. In chat, the command is only accepted from a player whose game is linked to an account with this permission. If an award does nothing for the player's class, or the player isn't alive, the command says so. | G |
 | ADM-8 | Kill a chosen player who is alive, from game chat, the terminal, or the player's row in the web GUI. It counts as a death and costs 1 point, like a suicide, and nobody gets the kill. This has its own permission, on for admins and off for other accounts. The player needs no account, and in chat the same rule applies as for awards. | G |
 

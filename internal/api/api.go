@@ -813,6 +813,7 @@ type playerAction struct {
 	Item    string `json:"item"`    // for grant: hero or award
 	Award   string `json:"award"`   // its name, "all" or "weapon" (that of their class)
 	Keep    bool   `json:"keep"`    // for award: until the map ends
+	Other   bool   `json:"other"`   // for hero: that of the other side
 }
 
 func (p playerAction) duration() (time.Duration, error) {
@@ -907,7 +908,11 @@ func (a *API) grant(c *ctx) (any, error) {
 		msg, err = a.Server.Give(slot, in.Name, aw, in.Keep)
 	case "hero":
 		word = server.HeroWord
-		msg, err = a.Server.OfferHero(slot, in.Name)
+		do := a.Server.OfferHero
+		if in.Other {
+			word, do = server.OtherHeroWord, a.Server.OtherHero
+		}
+		msg, err = do(slot, in.Name)
 	default:
 		err = bad("the item must be award or hero")
 	}
