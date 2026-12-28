@@ -172,7 +172,7 @@ func main() {
 }
 
 func defaultURL() string {
-	scheme, port := "http", "8080"
+	scheme, port := "http", "8656"
 	if on, _ := strconv.ParseBool(os.Getenv("SWBF_HTTPS")); on {
 		scheme = "https"
 	}

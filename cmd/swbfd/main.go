@@ -47,7 +47,7 @@ func envBool(key string) bool {
 // health is the container's health check. It asks the running service, which
 // answers 503 once it has given up on restarting the game.
 func health() error {
-	addr := env("SWBF_LISTEN", ":8080")
+	addr := env("SWBF_LISTEN", ":8656")
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
 		return err
@@ -129,7 +129,7 @@ func run() error {
 	a := &api.API{Store: st, Server: srv, Logs: logs, Backups: backups, AllowPublic: envBool("SWBF_ALLOW_PUBLIC"),
 		Secure: cert != nil, Simulated: simulate}
 	hs := &http.Server{Handler: a.Handler(), ReadHeaderTimeout: 10 * time.Second, ErrorLog: log.New(logs, "http: ", 0)}
-	ln, err := net.Listen("tcp", env("SWBF_LISTEN", ":8080"))
+	ln, err := net.Listen("tcp", env("SWBF_LISTEN", ":8656"))
 	if err != nil {
 		return err
 	}

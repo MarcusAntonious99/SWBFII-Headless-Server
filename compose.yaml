@@ -12,7 +12,7 @@ services:
     environment:
       TZ: Etc/UTC
       # Port of the web GUI. The game itself always uses UDP 3656 and 3658.
-      SWBF_LISTEN: ":8080"
+      SWBF_LISTEN: ":8656"
       # Set to "true" for HTTPS, with your own data/tls/cert.pem and key.pem or
       # a self-signed certificate that is made for you.
       SWBF_HTTPS: "false"

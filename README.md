@@ -25,9 +25,9 @@ The requirements are in the [specification](docs/specification.md). The [origina
 1. Create two folders on a dataset, for example `swbf2/game` and `swbf2/data`. Make the user `apps` (568) the owner of `data`, because Wine refuses a folder it does not own, and give it read access to `game`.
 2. Copy your game into `game`, so that `game/GameData/BattlefrontII.exe` exists.
 3. In **Apps > Discover Apps**, open the three-dot menu, choose **Install via YAML** and paste [compose.yaml](compose.yaml) with your two paths.
-4. Open `http://<your server>:8080` and create the admin account. Do this right away: until then, anyone on your LAN can.
+4. Open `http://<your server>:8656` and create the admin account. Do this right away: until then, anyone on your LAN can.
 
-The image is published to `ghcr.io` when a version tag such as `v0.1.0` is pushed. If the package is private, sign TrueNAS in to `ghcr.io` first. On another Docker host, `docker compose up -d` with the same file does the job.
+The image is published to `ghcr.io` when a version tag such as `v0.1.0` is pushed. GitHub makes a new package private: set it to public once, under **Package settings > Change visibility**, or sign TrueNAS in to `ghcr.io`. On another Docker host, `docker compose up -d` with the same file does the job.
 
 To look around without the game files, set `SWBF_SIM: "true"`.
 
@@ -43,11 +43,11 @@ swbfctl timeout "Some Player" 30m spamming
 swbfctl help
 ```
 
-It uses the same API as the web GUI, with the same permission checks. From another computer, set `SWBF_URL=http://<your server>:8080`.
+It uses the same API as the web GUI, with the same permission checks. From another computer, set `SWBF_URL=http://<your server>:8656`.
 
 ## Good to know
 
-- **Ports:** UDP 3656 and 3658 for the game, TCP 8080 for the web GUI. The remote console listens on 127.0.0.1 only and has a new random password at every start. With host networking, 127.0.0.1 is shared with the host itself.
+- **Ports:** UDP 3656 and 3658 for the game, TCP 8656 for the web GUI. The remote console listens on 127.0.0.1 only and has a new random password at every start. With host networking, 127.0.0.1 is shared with the host itself.
 - **Access:** only private addresses are accepted. `SWBF_ALLOW_PUBLIC=true` lifts that.
 - **Several networks on the host:** if clients see the server but can't join, set the LAN address in the server settings.
 - **Settings** apply when the game server next starts. The rotation applies at once.
@@ -58,7 +58,7 @@ It uses the same API as the web GUI, with the same permission checks. From anoth
 
 | Variable | Default | |
 |---|---|---|
-| `SWBF_LISTEN` | `:8080` | address of the web GUI and API |
+| `SWBF_LISTEN` | `:8656` | address of the web GUI and API |
 | `SWBF_HTTPS` | `false` | HTTPS, with `data/tls/cert.pem` and `key.pem` or a self-signed certificate |
 | `SWBF_ALLOW_PUBLIC` | `false` | accept clients from outside private networks |
 | `SWBF_SIM` | `false` | simulated game server |
