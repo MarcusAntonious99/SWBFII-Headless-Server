@@ -646,7 +646,8 @@ func (s *Store) Backup(path string) error {
 	if _, err := s.db.Exec("VACUUM INTO ?", path); err != nil {
 		return err
 	}
-	return os.Chmod(path, 0o600)
+	os.Chmod(path, 0o600) // refused on folders with an ACL, which then decides
+	return nil
 }
 
 // Restore replaces all data with that of a backup file, or changes nothing.
