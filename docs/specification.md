@@ -1,12 +1,14 @@
 # SWBF II (2005) Dedicated Server: Specification
 
-Draft v0.12 · December 28, 2026
+Draft v0.13 · December 29, 2026
 
 Changes since v0.1:
 
 - Default permissions: five toggles added, for kick and swap team, server messages, rotation presets, logs and admin history, and backups.
 - GAM-2: two settings added, the number of players needed to start and whether matches go on when everyone has left.
-- NET-8: a setting for who can join, by network address.
+- NET-7: removed, because it only stated possible future work.
+- NET-8: a setting for who can join, by network address. The server answers from the address the player asked.
+- NET-9: playing over Tailscale from outside the local network, with an add-on for the player’s game.
 - INT-5, INT-6: a live map tab with command posts, and with player and bot positions behind a permission of their own.
 - INT-7: team colors on the live map, set for everyone by accounts with a permission of their own.
 - GAM-3, GAM-4: settings for automatic team assignment, starting with the app, and the address to announce.
@@ -67,8 +69,8 @@ The web GUI and the terminal tool (working name `swbfctl`) are both clients of t
 | NET-4 | The app shall use host networking or an equivalent that passes LAN discovery traffic. | M |
 | NET-5 | Steam version clients shall be able to join the session. The disc version is out of scope for now. | M |
 | NET-6 | GOG version clients should be able to join the same session. | S |
-| NET-7 | Remote players shall be able to join over the internet. Not part of the first version. | G |
-| NET-8 | A server setting decides who can join: the local network only, the local network and Tailscale (the default), or anyone. A join request from any other address is ignored. Whatever is chosen, a join request can't stop the server. A change applies when the game server next starts, like most other settings. | S |
+| NET-8 | A server setting decides who can join: the local network only, the local network and Tailscale (the default), or anyone. A join request from any other address is ignored. Whatever is chosen, a join request can't stop the server. A change applies when the game server next starts, like most other settings. The server answers from the address the player asked, so a player on the local network can also join with Tailscale running. | S |
+| NET-9 | Players outside the local network can find and join the server over Tailscale. For this they put a small add-on file in their game folder and enter the server’s address once. Each release has the add-on as a separate download, so players don’t need the server’s files. It contains no game files, and is removed by deleting it. Players on the local network don’t need it. | S |
 | GAM-1 | An authorized user shall start, stop and restart the game server. | M |
 | GAM-2 | Server name, password, player limit, bot count, difficulty, heroes, friendly fire, tick rate, the number of players needed to start, and whether matches go on when everyone has left shall be configurable. | M |
 | GAM-3 | The server settings can have the game assign teams automatically (off by default) and start the game server together with the app (on by default). | S |
