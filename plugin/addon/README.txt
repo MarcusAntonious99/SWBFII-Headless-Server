@@ -11,7 +11,8 @@ It contains no game files, and works with your own copy of the game.
 3. Copy dinput8.dll and swbf2-server.txt into that folder. If there already is
    a dinput8.dll, another mod put it there, and the two can't be used together.
 4. Open swbf2-server.txt with Notepad, and write the server's address on the
-   last line, such as 100.101.102.103. The server's owner knows it. Save it.
+   last line, such as 100.101.102.103. Your Tailscale shows it next to the
+   name of the server's machine. Save the file.
 5. Start Tailscale, then the game. Go to Multiplayer and choose LAN. The server
    is in the list.
 

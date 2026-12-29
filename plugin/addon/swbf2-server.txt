@@ -1,3 +1,3 @@
-# The address of the server, on the line below. Ask its owner for it.
+# The address of the server, on the line below. Your Tailscale shows it.
 # With Tailscale it usually starts with 100.
 

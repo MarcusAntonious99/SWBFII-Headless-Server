@@ -50,6 +50,7 @@ It uses the same API as the web GUI, with the same permission checks. From anoth
 - **Access:** the web GUI accepts only the local network and Tailscale addresses. `SWBF_ALLOW_PUBLIC=true` lifts that.
 - **Several networks on the host:** if clients see the server but can't join, set the LAN address in the server settings. Without it, the app announces the address of the network with the default route.
 - **Who can join:** the local network and Tailscale addresses by default. The server settings have a choice for the local network only and one for anyone. Others are ignored.
+- **Playing from outside your network:** over Tailscale, with an add-on for the player's game. See [Playing over Tailscale](docs/tailscale.md).
 - **Settings** apply when the game server next starts. The rotation applies at once.
 - **Loop off:** when the list ends, the last map repeats until you change something.
 - **Deleting the map in play** takes effect when the match ends.
@@ -72,6 +73,7 @@ It uses the same API as the web GUI, with the same permission checks. From anoth
 - `internal/server`: features. `internal/api`: the API and its permission checks. `internal/store`: the database.
 - `internal/rotation`: the map order. The service keeps the game's own list at two maps, the current and the next one, so edits never disturb a match.
 - `internal/sim`: the simulated game server.
+- `plugin/addon`: the add-on for players outside the network, a `dinput8.dll` of its own.
 - `plugin`: `dinput8.dll`, which the game loads from its folder. It makes `/norender` work and adds the remote console.
 
 ```

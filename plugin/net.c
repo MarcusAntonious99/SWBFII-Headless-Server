@@ -95,17 +95,18 @@ static int relay_send(SOCKET relay, const char *buf, int n, DWORD ip, WORD port)
 
 static int is_private(DWORD ip) /* in host order */
 {
-    return ip >> 24 == 10 || ip >> 24 == 127 || ip >> 20 == 0xAC1 || ip >> 16 == 0xC0A8 || ip >> 16 == 0xA9FE;
+    return ip >> 24 == 10 || ip >> 20 == 0xAC1 || ip >> 16 == 0xC0A8 || ip >> 16 == 0xA9FE;
 }
 
 static void note_search(const struct sockaddr_in *from, int relayed)
 {
     DWORD ip = ntohl(from->sin_addr.s_addr);
-    /* Somebody on the LAN hears the broadcast. The relay gets only searches
-     * that were sent straight to us, which the game doesn't do by itself. */
-    if (!may_join(ip) || (!relayed && is_private(ip)))
+    if (!may_join(ip))
         return;
-    if (!find(searchers, 32, from))
+    /* On the LAN they hear the broadcast too, and the second answer is the same.
+     * They can't be told from others by address alone: Tailscale in a container
+     * passes everybody on under its own or our loopback address. */
+    if ((relayed || !is_private(ip)) && !find(searchers, 32, from))
         log_line("%s searches for servers from another network", inet_ntoa(from->sin_addr));
     remember(searchers, 32, from)->relayed = (BYTE)relayed;
 }
