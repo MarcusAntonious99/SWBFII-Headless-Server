@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"crypto/rand"
 	"encoding/binary"
 	"errors"
@@ -10,6 +9,7 @@ import (
 	"net/netip"
 	"sync/atomic"
 	"syscall"
+	"time"
 )
 
 // The game's ports for searches and for play.
@@ -35,22 +35,12 @@ func newRelay(lanIP string, ports ...int) (*relay, error) {
 		return nil, err
 	}
 	r := &relay{password: rand.Text()}
-	share := net.ListenConfig{Control: func(_, _ string, c syscall.RawConn) error {
-		var err error
-		if e := c.Control(func(fd uintptr) {
-			err = syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_REUSEADDR, 1)
-		}); e != nil {
-			return e
-		}
-		return err
-	}}
 	for _, port := range ports {
-		c, err := share.ListenPacket(context.Background(), "udp4", netip.AddrPortFrom(ip, uint16(port)).String())
+		lan, err := listenLAN(netip.AddrPortFrom(ip, uint16(port)))
 		if err != nil {
 			r.Close()
 			return nil, err
 		}
-		lan := c.(*net.UDPConn)
 		r.conns = append(r.conns, lan)
 		loop, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
 		if err != nil {
@@ -65,6 +55,33 @@ func newRelay(lanIP string, ports ...int) (*relay, error) {
 		go r.fromPlugin(lan, loop, &plugin)
 	}
 	return r, nil
+}
+
+// listenLAN takes the port for itself first and only then lets the game share
+// it. Were it shared from the start, a second server on this machine would take
+// over the first one's players.
+func listenLAN(a netip.AddrPort) (*net.UDPConn, error) {
+	c, err := net.ListenUDP("udp4", net.UDPAddrFromAddrPort(a))
+	for try := 0; try < 30 && errors.Is(err, syscall.EADDRINUSE); try++ {
+		time.Sleep(100 * time.Millisecond) // the last game may still be ending
+		c, err = net.ListenUDP("udp4", net.UDPAddrFromAddrPort(a))
+	}
+	if err != nil {
+		return nil, err
+	}
+	raw, err := c.SyscallConn()
+	if err == nil {
+		if e := raw.Control(func(fd uintptr) {
+			err = syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_REUSEADDR, 1)
+		}); e != nil {
+			err = e
+		}
+	}
+	if err != nil {
+		c.Close()
+		return nil, err
+	}
+	return c, nil
 }
 
 // env is what the plugin needs to know.

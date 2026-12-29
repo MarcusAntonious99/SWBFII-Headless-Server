@@ -49,3 +49,17 @@ func TestRelay(t *testing.T) {
 		t.Fatalf("%q %v", buf[:n], err)
 	}
 }
+
+// A second server on the same address must not take over the first one's players.
+func TestRelayTaken(t *testing.T) {
+	r, err := newRelay("127.0.0.2", 0)
+	if err != nil {
+		t.Skip(err)
+	}
+	defer r.Close()
+	port := r.conns[0].LocalAddr().(*net.UDPAddr).Port
+	if second, err := newRelay("127.0.0.2", port); err == nil {
+		second.Close()
+		t.Fatal("two relays share a port")
+	}
+}
