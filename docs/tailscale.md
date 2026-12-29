@@ -31,5 +31,5 @@ Nothing to do. The server also answers PCs that reach it through a Tailscale sub
 
 ## If it doesn't work
 
-- **The server isn't in the friend's list:** the first line of `swbf2-addon.log` in their game folder shows the address in use. In the server's log, "searches for servers from another network" means that their search arrived. If that is missing, check that Tailscale is connected and the rules above.
+- **The server isn't in the friend's list:** the first line of `swbf2-addon.log` in their game folder shows the address in use. Stop the game server and look at the server's log: "searches for servers from another network" means that their search arrived. If that is missing, check that Tailscale is connected and the rules above.
 - **The game shows the server twice:** a PC at home has the add-on installed. Remove it there.
