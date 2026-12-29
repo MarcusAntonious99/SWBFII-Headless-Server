@@ -145,7 +145,7 @@ static void call_to(DWORD va, void *target) { branch_to(0xE8, va, target); }
 
 static enum { FROM_TAILSCALE, FROM_LAN, FROM_ANYONE } join_from;
 
-static int may_join(DWORD ip)
+int may_join(DWORD ip)
 {
     BYTE a = (BYTE)(ip >> 24), b = (BYTE)(ip >> 16);
     if (join_from == FROM_ANYONE || a == 10 || a == 127 || (a == 172 && b >= 16 && b < 32) || (a == 192 && b == 168) ||

@@ -33,6 +33,7 @@ void game_min_players(int n) { log_line("minimum players %d", n); }
 int game_ended(void) { return GetTickCount() < busy_until; }
 int game_steps(void) { return !game_ended(); }
 int game_ready(void) { return !game_ended(); }
+int may_join(DWORD ip) { return ip != 0; }
 const char *game_admin_password(void) { return password; }
 
 __attribute__((used)) static void __cdecl chat_input_c(int output, const wchar_t *text, int sender, int type)

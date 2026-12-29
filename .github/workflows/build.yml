@@ -23,7 +23,11 @@ jobs:
           sudo dpkg --add-architecture i386
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends gcc-mingw-w64-i686 wine wine32:i386 wine64
-      - run: make -C plugin all test
+      - run: make -C plugin all test zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: addon
+          path: plugin/build/swbf2-tailscale-addon.zip
       - run: go vet ./...
       - run: go test ./...
 
@@ -47,3 +51,22 @@ jobs:
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
           docker build -t "$image:latest" -t "$image:${GITHUB_REF_NAME#v}" .
           docker push --all-tags "$image"
+
+  # Attaches the players' add-on to the release, for them to download alone.
+  addon:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: addon
+      - name: Add it to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" > /dev/null || gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME"
+          gh release upload "$GITHUB_REF_NAME" swbf2-tailscale-addon.zip --clobber

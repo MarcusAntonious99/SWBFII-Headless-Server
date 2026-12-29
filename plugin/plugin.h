@@ -1,17 +1,17 @@
 #ifndef SWBF_PLUGIN_H
 #define SWBF_PLUGIN_H
 
-#include <winsock2.h>
-#include <windows.h>
+#include "proxy.h"
 
 #define RESPONSE_MAX 65536
-
-void log_line(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 
 /* rcon.c: the remote console server */
 void rcon_start(unsigned short port);
 void rcon_pump(void);                 /* call often on the game's main thread */
 void rcon_broadcast(const char *row); /* one unprompted row to every client */
+
+/* net.c: answers to players on other networks */
+void net_init(void);
 
 /* main.c */
 void set_min_players(int n);
@@ -23,6 +23,7 @@ int game_ready(void); /* 0 while a map is loading or ending */
 int game_ended(void); /* 1 from a match end until the next map is loaded */
 int game_steps(void); /* 0 until a map begins, and above 0 while it is played */
 void game_min_players(int n); /* players needed before a map begins */
+int may_join(DWORD ip);       /* whether the settings let this address join */
 const char *game_admin_password(void);
 /* Runs "/command" and copies its output. Main thread only. */
 void game_command(const char *command, char *out, size_t size);

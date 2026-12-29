@@ -1,6 +1,7 @@
 package server
 
 import (
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -63,6 +64,11 @@ func TestPluginUnderWine(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
+	set := DefaultSettings()
+	set.LanIP = "127.0.0.2" // a real one isn't there everywhere; users can't enter this
+	if err := st.PutJSON("settings", set); err != nil {
+		t.Fatal(err)
+	}
 	s, err := New(Config{Store: st, RestartDelay: time.Millisecond, Launcher: WineLauncher{
 		GameDir: build, RunDir: dir, Prefix: dir + "/wine", Plugin: build + "/dinput8.dll", Wine: "wine", AnyBuild: true}})
 	if err != nil {
@@ -101,6 +107,7 @@ func TestPluginUnderWine(t *testing.T) {
 	if err := s.Kill(1, "KJC_Obi-Wan"); err != nil {
 		t.Fatal(err)
 	}
+	askFromLAN(t, set.LanIP)
 	if _, err := os.Stat(dir + "/wine.new"); err == nil {
 		t.Fatal("the Wine folder was not finished")
 	}
@@ -122,4 +129,26 @@ func TestPluginUnderWine(t *testing.T) {
 	p.Kill() // a crash
 	<-p.Done()
 	wait("restart on the same map", func(i Info) bool { return i.State == Running && i.CurrentMap == next })
+}
+
+// askFromLAN plays and searches from a socket that takes answers only from the
+// address it asked.
+func askFromLAN(t *testing.T, ip string) {
+	for port, answer := range map[string]string{"3658": "\x00hello", "3656": "\x01hello"} {
+		c, err := net.Dial("udp4", ip+":"+port)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		buf := make([]byte, 100)
+		for try := 0; ; try++ {
+			c.Write([]byte("\x00hello"))
+			c.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
+			if n, err := c.Read(buf); err == nil && string(buf[:n]) == answer {
+				break
+			} else if try == 10 {
+				t.Fatalf("port %s: %q %v", port, buf[:n], err)
+			}
+		}
+	}
 }

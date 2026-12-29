@@ -276,11 +276,21 @@ func (l WineLauncher) Launch(args []string, port int, lanIP, joinFrom string) (P
 	cmd := exec.Command(l.Wine, append(args, l.Extra...)...)
 	cmd.Dir = run
 	cmd.Env = append(l.env(), fmt.Sprintf("SWBF_RCON_PORT=%d", port), "SWBF_LAN_IP="+lanIP, "SWBF_JOIN_FROM="+joinFrom, "SWBF_PLUGIN_LOG="+pluginLog)
+	stopRelay := func() {}
+	if lanIP != "" {
+		if r, err := newRelay(lanIP, searchPort, gamePort); err != nil {
+			log.Printf("players whose traffic takes another network, such as Tailscale, can't join: %v", err)
+		} else {
+			cmd.Env = append(cmd.Env, r.env())
+			stopRelay = r.Close
+		}
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	pr, pw := io.Pipe()
 	cmd.Stdout, cmd.Stderr = pw, pw
 	cmd.WaitDelay = 5 * time.Second
 	if err := cmd.Start(); err != nil {
+		stopRelay()
 		return nil, err
 	}
 	go func() {
@@ -293,6 +303,7 @@ func (l WineLauncher) Launch(args []string, port int, lanIP, joinFrom string) (P
 	p := &wineProcess{l: l, cmd: cmd, done: make(chan struct{})}
 	go func() {
 		err := cmd.Wait()
+		stopRelay()
 		pw.Close()
 		// The game hides crashes behind exit code 0; the plugin's log tells more.
 		log.Printf("game process ended (%v)", err)

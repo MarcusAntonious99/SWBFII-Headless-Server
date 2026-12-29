@@ -11,75 +11,26 @@
  *   SWBF_RCON_PORT   TCP port on 127.0.0.1; no remote console without it
  *   SWBF_LAN_IP      address the game should take for this machine's own
  *   SWBF_JOIN_FROM   who may join: lan, tailscale (the default) or anyone
+ *   SWBF_RELAY       ports and password of the relay, see net.c
  *   SWBF_PLUGIN_LOG  log file (Windows or Unix path)
  */
 #include "plugin.h"
 
-#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-static CRITICAL_SECTION log_lock;
-static FILE *log_file;
-
-void log_line(const char *fmt, ...)
-{
-    if (!log_file)
-        return;
-    va_list ap;
-    EnterCriticalSection(&log_lock);
-    va_start(ap, fmt);
-    vfprintf(log_file, fmt, ap);
-    va_end(ap);
-    fputc('\n', log_file);
-    fflush(log_file);
-    LeaveCriticalSection(&log_lock);
-}
-
-static void open_log(void)
+/* The log's path may be a Unix one: Wine maps drive Z: to the Unix root. */
+static void start_log(void)
 {
     char path[MAX_PATH], unix_path[MAX_PATH + 2];
-    InitializeCriticalSection(&log_lock);
     if (!GetEnvironmentVariableA("SWBF_PLUGIN_LOG", path, sizeof path))
         return;
-    if (path[0] == '/') { /* Wine maps drive Z: to the Unix root */
-        snprintf(unix_path, sizeof unix_path, "Z:%s", path);
-        log_file = fopen(unix_path, "w");
-    } else {
-        log_file = fopen(path, "w");
-    }
+    snprintf(unix_path, sizeof unix_path, "%s%s", path[0] == '/' ? "Z:" : "", path);
+    open_log(unix_path);
 }
 
 /* ---- import table hooks ---- */
-
-/* Replaces every slot of the exe's import table that holds `from`. Matching by
- * address also works for ws2_32, which the game imports by ordinal. */
-static int hook_import(const char *dll, const char *name, void *to)
-{
-    HMODULE mod = GetModuleHandleA(dll);
-    void *from = mod ? (void *)GetProcAddress(mod, name) : NULL;
-    BYTE *base = (BYTE *)GetModuleHandleA(NULL);
-    IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(base + ((IMAGE_DOS_HEADER *)base)->e_lfanew);
-    IMAGE_DATA_DIRECTORY dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
-    int hits = 0;
-
-    if (from && dir.VirtualAddress) {
-        IMAGE_IMPORT_DESCRIPTOR *d = (IMAGE_IMPORT_DESCRIPTOR *)(base + dir.VirtualAddress);
-        for (; d->FirstThunk; d++) {
-            for (void **slot = (void **)(base + d->FirstThunk); *slot; slot++) {
-                DWORD old;
-                if (*slot != from || !VirtualProtect(slot, sizeof *slot, PAGE_READWRITE, &old))
-                    continue;
-                *slot = to;
-                VirtualProtect(slot, sizeof *slot, old, &old);
-                hits++;
-            }
-        }
-    }
-    log_line("hook %s!%s: %d", dll, name, hits);
-    return hits;
-}
 
 /* With /norender the game passes a stand-in for the 3D device, on which the
  * real function crashes. Accepting the texture as it is needs no device. */
@@ -277,23 +228,9 @@ static DWORD WINAPI watch(void *arg)
     return 0;
 }
 
-typedef HRESULT(WINAPI *create_fn)(HINSTANCE, DWORD, const void *, void **, void *);
-
 HRESULT WINAPI DirectInput8Create(HINSTANCE inst, DWORD version, const void *iid, void **out, void *outer)
 {
-    static create_fn real;
-    if (!real) {
-        char path[MAX_PATH + 16];
-        UINT n = GetSystemDirectoryA(path, MAX_PATH);
-        strcpy(path + n, "\\dinput8.dll");
-        HMODULE mod = LoadLibraryA(path);
-        real = mod ? (create_fn)(void *)GetProcAddress(mod, "DirectInput8Create") : NULL;
-        if (!real) {
-            log_line("can't load the system's dinput8.dll");
-            return E_FAIL;
-        }
-    }
-    return real(inst, version, iid, out, outer);
+    return real_input(inst, version, iid, out, outer);
 }
 
 BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, void *reserved)
@@ -305,7 +242,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, void *reserved)
     if (reason != DLL_PROCESS_ATTACH)
         return TRUE;
     DisableThreadLibraryCalls(inst);
-    open_log();
+    start_log();
     AddVectoredExceptionHandler(1, on_exception);
     main_thread = GetCurrentThreadId();
 
@@ -323,6 +260,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, void *reserved)
         log_line("this build of the game is not supported: no remote console");
         return TRUE;
     }
+    net_init();
     HMODULE user = GetModuleHandleA("user32.dll");
     real_peek_a = (void *)GetProcAddress(user, "PeekMessageA");
     real_peek_w = (void *)GetProcAddress(user, "PeekMessageW");
